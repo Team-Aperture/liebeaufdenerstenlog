@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2b1630">
-  <meta name="color-scheme" content="dark">
-  <meta name="description" content="Liebe auf den ersten Log / Love On The First Log — ein zweisprachiges Pixel-Art-Datingspiel, das dir die Final-Koordinaten eines Geocaches verrät. A bilingual pixel-art dating sim that reveals a geocache's final coordinates.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="Liebe auf den ersten Log / Love On The First Log — ein zweisprachiges Pixel-Art-Rätsel für einen Mystery-Cache. A bilingual pixel-art puzzle for a mystery geocache.">
   <title>Liebe auf den ersten Log</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='14' font-size='14'>💗</text></svg>">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- ===================== TITLE SCREEN ===================== -->
+<!-- ===================== TITLE ===================== -->
 <div id="titleScreen" class="overlay">
   <div class="title-card">
     <canvas id="titleCanvas" width="320" height="180" aria-hidden="true"></canvas>
@@ -22,10 +22,21 @@
       <h1 id="titleHeading">Liebe auf<br>den ersten Log</h1>
       <p id="titleSub" class="title-sub"></p>
       <p id="titleNeed" class="title-need"></p>
+
+      <div id="titleNotice" class="notice" role="status" hidden>
+        <p id="titleNoticeText"></p>
+        <button id="btnNoticeOk" class="btn small" type="button"></button>
+      </div>
+
       <div class="title-actions">
         <button id="btnContinue" class="btn primary" type="button" hidden></button>
         <button id="btnStart" class="btn primary" type="button"></button>
-        <button id="btnTitleLang" class="btn" type="button">EN</button>
+        <button id="btnLegacy" class="btn" type="button" hidden></button>
+      </div>
+      <div class="title-actions secondary">
+        <button id="btnTitleLang" class="btn tiny" type="button">EN</button>
+        <button id="btnTitleSound" class="btn tiny" type="button" aria-pressed="false"></button>
+        <button id="btnResetAll" class="btn tiny danger" type="button" hidden></button>
       </div>
       <p class="title-note" id="titleNote"></p>
     </div>
@@ -37,16 +48,16 @@
 
   <header class="topbar">
     <div class="brand">
-      <span class="brand-heart" aria-hidden="true">♥</span>
+      <span class="brand-mark" aria-hidden="true"></span>
       <div>
-        <h1 class="brand-title" id="brandTitle">Liebe auf den ersten Log</h1>
+        <p class="brand-title" id="brandTitle">Liebe auf den ersten Log</p>
         <p class="brand-sub" id="uiSubtitle"></p>
       </div>
     </div>
     <nav class="tools" aria-label="Einstellungen / Settings">
-      <button id="langBtn" class="btn tiny" type="button" aria-label="Sprache / Language">EN</button>
-      <button id="soundBtn" class="btn tiny" type="button" aria-pressed="false">♪</button>
-      <button id="restartBtn" class="btn tiny danger" type="button">↻</button>
+      <button id="langBtn" class="btn tiny" type="button">EN</button>
+      <button id="soundBtn" class="btn tiny" type="button" aria-pressed="false"></button>
+      <button id="restartBtn" class="btn tiny danger" type="button"></button>
     </nav>
   </header>
 
@@ -54,77 +65,48 @@
 
     <main class="stage-col">
       <section class="screen">
-        <canvas id="stage" width="320" height="180" role="img"
-                aria-label="Pixel-Art-Szene / Pixel art scene"></canvas>
-
-        <div class="hud">
-          <div class="meter-row">
-            <span id="affLabel"></span>
-            <div class="meter"><i id="affBar"></i></div>
-            <b id="affVal">0</b>
-          </div>
-          <div class="meter-row">
-            <span id="logLabel"></span>
-            <div class="meter gold"><i id="logBar"></i></div>
-            <b id="logVal">0</b>
-          </div>
-        </div>
-
-        <div id="routeChip" class="route-chip" hidden></div>
+        <canvas id="stage" width="320" height="180" role="img" aria-label=""></canvas>
         <button id="skipBtn" class="skip-btn" type="button" hidden></button>
       </section>
 
-      <section class="dialogue">
-        <div class="speaker-row">
-          <canvas id="portrait" width="48" height="72" aria-hidden="true"></canvas>
-          <h2 id="speaker"></h2>
+      <section class="dialogue" aria-label="Dialog">
+        <div id="dialogueBox" class="dialogue-box" tabindex="-1">
+          <div class="speaker-row">
+            <canvas id="portrait" width="48" height="72" aria-hidden="true"></canvas>
+            <div class="speaker-text">
+              <p id="chapterTag" class="chapter-tag"></p>
+              <h2 id="speaker"></h2>
+            </div>
+          </div>
+          <p id="dialogueText" aria-hidden="true"></p>
+          <p id="dialogueSub" class="dialogue-sub" aria-hidden="true" hidden></p>
+          <p id="srLive" class="sr-only" aria-live="polite"></p>
+          <p id="status" class="status" aria-live="polite"></p>
+          <div id="choices" class="choices"></div>
+          <p id="prompt" hidden></p>
+          <p id="hint" class="hint"></p>
         </div>
-        <p id="dialogueText"></p>
-        <p id="dialogueSub" class="dialogue-sub" hidden></p>
-        <p id="srLive" class="sr-only" aria-live="polite"></p>
-        <div id="choices" class="choices"></div>
-        <p id="hint" class="hint"></p>
+        <div id="reward" class="reward" hidden></div>
       </section>
     </main>
 
-    <!-- ===================== THE GPSr ===================== -->
-    <aside class="gps" aria-label="GPS">
-      <div class="gps-head">
-        <h2 id="gpsTitle"></h2>
-        <span id="gpsStatus" class="gps-status"></span>
-      </div>
-
-      <div class="gps-screen">
-        <div class="coord-line"><span class="coord-fix" id="latFix"></span><span id="latSlots" class="slots"></span></div>
-        <div class="coord-line"><span class="coord-fix" id="lonFix"></span><span id="lonSlots" class="slots"></span></div>
-        <div class="gps-sats" id="gpsSats" aria-hidden="true"></div>
-      </div>
-
-      <p class="gps-sub" id="gpsSub"></p>
-
-      <ul class="gps-routes" id="gpsRoutes"></ul>
-
-      <dl class="gps-meta">
-        <div><dt id="postedLabel"></dt><dd id="postedValue"></dd></div>
-        <div><dt id="checksumLabel"></dt><dd id="checksumValue">—</dd></div>
-        <div id="distanceRow" hidden><dt id="distanceLabel"></dt><dd id="distanceValue"></dd></div>
-      </dl>
-
-      <div class="gps-actions">
-        <button id="btnCopy" class="btn small" type="button" disabled></button>
-        <button id="btnMap" class="btn small" type="button" disabled></button>
-        <button id="btnChecker" class="btn small" type="button" hidden></button>
-      </div>
-
-      <details id="hintBox" class="gps-hint" hidden>
-        <summary id="hintLabel"></summary>
-        <p id="hintValue"></p>
+    <!-- ===================== THE FILE ===================== -->
+    <aside class="file" aria-labelledby="fileTitle">
+      <h2 id="fileTitle"></h2>
+      <p id="fileSub" class="file-sub"></p>
+      <ol id="fileRecords" class="file-records"></ol>
+      <p id="fileCounter" class="file-line"></p>
+      <p id="fileTray" class="file-line"></p>
+      <button id="fileCoordsBtn" class="btn small" type="button" hidden></button>
+      <details id="fileHistory" class="file-history" hidden>
+        <summary id="fileHistoryTitle"></summary>
+        <ol id="fileHistoryList"></ol>
       </details>
     </aside>
   </div>
 
   <footer class="footer">
-    <p><span class="dot"></span><span id="saveNote"></span> · <span id="offlineNote"></span></p>
+    <p><span class="dot" aria-hidden="true"></span><span id="saveNote"></span> · <span id="offlineNote"></span></p>
     <p id="disclaimer"></p>
   </footer>
 </div>
@@ -140,8 +122,11 @@
 <script src="js/art.js"></script>
 <script src="js/hosts.js"></script>
 <script src="js/logo.js"></script>
-<script src="js/scenes.js"></script>
+<script src="js/emblem.js"></script>
 <script src="js/story.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/progress.js"></script>
+<script src="js/scenes.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
  * ===================================================================== */
 "use strict";
 
-const CACHE = "liebe-auf-den-ersten-log-v8";
+const CACHE = "liebe-auf-den-ersten-log-v9";
 
 const ASSETS = [
   "./",
@@ -24,8 +24,11 @@ const ASSETS = [
   "./js/art.js",
   "./js/hosts.js",
   "./js/logo.js",
-  "./js/scenes.js",
+  "./js/emblem.js",
   "./js/story.js",
+  "./js/logic.js",
+  "./js/progress.js",
+  "./js/scenes.js",
   "./js/game.js"
 ];
 

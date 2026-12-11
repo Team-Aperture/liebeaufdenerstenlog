@@ -1,25 +1,31 @@
 # Liebe auf den ersten Log 💗🧭
+### Love On The First Log
 
-### DIE KALIBRIERUNGSANLAGE — Sektor 7C: Abteilung Emotionale Verträglichkeit
+### DIE KALIBRIERUNGSANLAGE — Sektor 7C · Archiv
 *TESTEN. MESSEN. VERLIEBEN.*
 
-**Ein zweisprachiges Geocaching-Datingspiel, das die Final-Koordinaten verrät.**
-**A bilingual geocaching dating sim that hands the solver the final coordinates.**
+**Ein zweisprachiges Pixel-Art-Rätsel, das die Final-Koordinaten eines Mystery-Caches verrät.**
+**A bilingual pixel-art puzzle that hands the solver a mystery cache's final coordinates.**
 
-Three assessments. Ten digits. One container.
+Two units filed one maintenance log. The form has room for exactly one
+signature. Sector 7C would like that sorted out, and it has put you, the
+archive, on the case.
 
-In Sector 7C — where everything in the facility happens — a department that
-was meant to stay dark has come back online, and it would like to measure
-your emotional compatibility. Running the tests are the two mobile units:
-**R-3MI**, who is delighted about everything and speaks German, and **V-TGM**,
-who has opinions and speaks English. Three test subjects — three caches — are
-waiting. Every assessment you *pass* releases part of the final coordinates onto
-your GPSr. All three, and it locks on.
+You go through three recordings from the units' past: a photo to examine and
+security cameras to restore, a playback to scrub through, and a form that
+needs stamping. Each record you file moves the case forward. File all three
+and the final coordinates are yours. It takes 20 to 30 minutes and has no
+fail state: every decision changes what happens and what gets said, and
+every route ends with the full reward.
 
-No frameworks, no build step, no dependencies, no external assets, and not a
-single image or audio file: the art is drawn pixel by pixel in code and the
-soundtrack is synthesised by a chiptune tracker at runtime. Open `index.html`
-and it runs — including from `file://` on a phone with no signal.
+**R-3MI** (tall, green eye) always speaks German. **V-TGM** (shorter, red eye)
+always speaks English. The facility speaks deadpan administrative prose in
+whichever language you pick.
+
+No frameworks, no build step, no dependencies, no external assets, and no
+image or audio files: the art is drawn pixel by pixel in code and the music is
+synthesised at runtime. Open `index.html` and it runs, even from `file://` on
+a phone with no signal.
 
 ---
 
@@ -31,26 +37,44 @@ python3 -m http.server 8000
 
 Then open <http://localhost:8000>. Or just double-click `index.html`.
 
-**Controls.** Tap an answer, or press <kbd>1</kbd>–<kbd>4</kbd>.
-<kbd>Enter</kbd> / <kbd>Space</kbd> advances and skips the typewriter. Tap
-anywhere on the title screen to skip the cold-start sequence. Language, sound
-and restart live in the top bar. Progress is saved in `localStorage` on the
-player's own device.
+**Controls.** Everything on the canvas has a button underneath it, so mouse,
+touch and keyboard all reach everything.
 
-**Sound is off until you turn it on** — browsers require a gesture before audio
-may start, and nobody wants a geocaching page playing music at them unasked.
+* <kbd>Enter</kbd> / <kbd>Space</kbd>: the highlighted action. While a line is
+  still typing, the first press only finishes the line. It never also picks
+  what comes next.
+* <kbd>1</kbd>–<kbd>9</kbd>: the numbered buttons.
+* In the stamping scene, <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move
+  the stamp in your hand, <kbd>Enter</kbd> stamps and <kbd>U</kbd> undoes. On a
+  touch screen you can also drag a stamp from its pad onto the form, or tap
+  the form.
+* <kbd>Esc</kbd> closes an open overlay.
+
+Language, sound and "start this file over" live in the top bar. The file
+panel beside the stage (below it on a phone) keeps a short record of every
+decision so far.
+
+**Sound is off until you turn it on.** Browsers need a gesture before audio
+can start, and nobody wants a geocaching page playing music at them unasked.
+Nothing in the game depends on sound or on colour: every cue is also shown
+as text.
+
+**Accessibility.** Controls are at least 44 px. Focus is always visible. Lines
+are announced once to screen readers through a live region, and the canvas
+has a text label. `prefers-reduced-motion` turns off the typewriter, the
+transitions and the particles.
 
 ---
 
 ## For cache owners
 
-This is built to be adopted. Point it at your own final coordinates and publish
-it as your puzzle cache's solution page.
+The game is meant to be reused: point it at your own final coordinates and
+publish it as your puzzle cache's solution page.
 
 ### 1. Set your coordinates
 
 Open **`tools/setup.html`** in a browser. Paste your final coordinates in
-whatever format you have them —
+whatever format you have them, for example:
 
 ```
 N 50° 07.462 E 008° 41.235      N50 07.462 E008 41.235
@@ -58,25 +82,31 @@ N 50° 07.462 E 008° 41.235      N50 07.462 E008 41.235
 N50.12437 E8.68725              N 47° 22,150 E 008° 32,400
 ```
 
-— fill in the listing details, press **Generate**, and paste the resulting
+Then fill in the listing details, press **Generate**, and paste the resulting
 `CACHE_CONFIG` block over the one near the top of **`js/coords.js`**.
 
-The tool round-trips every value and shows you what the game will display, so
-you can confirm it decodes back to your real coordinates before you publish.
-It runs entirely in your browser; nothing is uploaded anywhere.
+The tool decodes every value back and shows you what the game will display,
+so you can check it gives your real coordinates before you publish. It runs
+entirely in your browser and uploads nothing. Leading zeros (`N 48° 01.002`,
+`E 009° 00.045`) survive the round trip, and `tests/e2e.js` checks that in a
+real browser with made-up values.
+
+The repository ships with a **demo** configuration, not a real cache. Replace
+it before you publish.
 
 ### 2. Bump the cache version
 
-In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v8"` to `-v9`,
-`-v10`, and so on. The service worker serves the game offline, which means a
-returning player would otherwise keep the old coordinates forever.
+In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v9"` to `-v10`,
+`-v11`, and so on. The service worker serves the game offline, so without a
+bump a returning player would keep the old coordinates.
 
 ### 3. Publish
 
 Push to GitHub and enable Pages (**Settings → Pages → Source: GitHub Actions**).
 The included workflow in `.github/workflows/pages.yml` deploys the repository
-as a static site. Then link that URL from your listing —
-`LISTING.md` has ready-to-paste listing text in German and English.
+as a static site. Every path is relative, so it also works under a sub-path
+such as `https://you.github.io/your-repo/`. Then link that URL from your
+listing. `LISTING.md` has ready-to-paste listing text in German and English.
 
 ### How the reveal works
 
@@ -86,163 +116,145 @@ The ten unknown digits of the final are labelled **A** through **J**:
 N dd° AB.CDE     E ddd° FG.HIJ
 ```
 
-| Test subject | Releases | Digits |
-|--------------|----------|--------|
-| Petra Petling | A B C D | the latitude minutes and its first decimal |
-| Nando Nano | E F G | the rest of the latitude, the longitude minutes |
-| Mysti Five-Star | H I J | the longitude decimals |
+The decoder in `js/coords.js` predates this story and still thinks in three
+shards with the internal names `petra`, `nando` and `mysti`. Those are only
+key names now. **`js/progress.js` is the single adapter** that maps the story
+onto them:
 
-A subject only releases its digits when you **pass**, which needs both a high
-affection score *and* a high log-quality score — being charming is not enough,
-you also have to be the kind of cacher who writes a decent log.
+| Filed record | Shard key | Digits |
+|--------------|-----------|--------|
+| Record 1 | `petra` | A B C D |
+| Record 2 | `nando` | E F G |
+| Record 3 | `mysti` | H I J |
 
-Each assessment is six scored beats, and two of them have exactly one right
-answer:
+The decoder is only asked for the digits once the story is finished, or for a
+player who had already earned the final in the previous version of the game
+(see *Saves* below). The coordinates then stay available for good: after the
+ending, after a reload, and during a replay.
 
-* a **geocaching-knowledge check** — what you log when a cache is soaked but
-  present, what a D 1.5 / T 5 rating actually means, what to do when your
-  solved final lands outside the two-mile guideline;
-* a **memory check** on something the subject told you three beats earlier.
-  Petra says once that she never logs in ballpoint. Nando asks you not to grab
-  him and to use the mirror. Mysti mentions twice how long her own puzzle took
-  her — and then asks.
-
-**The answers are shuffled.** Each beat's options are ordered by a hash of its
-node id, so the correct one is as likely to be C or D as A — "always pick the
-top option" is not a strategy. The shuffle is deterministic, so every player
-sees the same order every time and a hint that says "it was C" stays true. The
-salt (`SHUFFLE_SALT` in `js/game.js`) was chosen by searching for the flattest
-spread: correct quiz answers land on A/B/C/D in a 1/2/2/2 split, and no two
-consecutive quizzes share a letter.
-
-A perfect run scores 14–15 affection and 10–12 log quality; passing needs 11 and
-9. That forgives roughly one bad answer and nothing more. The meters show a tick
-at the passing mark while an assessment is running, so you can see where you
-stand. Near-miss and failed runs give you the scene, the joke and nothing else;
-the facility lets you retake any assessment as often as you like, and a bad
-retake never takes an earned pass away.
-
-Once all three are passed the GPSr locks on and shows the full coordinates, the
-cross-sum of all ten digits as a self-check, a copy button, a map link, and an
-optional link to your checker.
+The reward shows the coordinates as selectable text, a copy button (with a
+fallback that selects the text if the clipboard is blocked), links to
+OpenStreetMap, Google Maps and your device's own map app, the cross-sum of all
+ten digits as a self-check, and, if you set them, your checker link and a
+ROT13 hint.
 
 ### About the masking — read this before you rely on it
 
 The coordinates are **not** stored in this repository as plain text. They are
-stored as ten masked digits, and each route's slice is masked with its own
-keystream derived from that route's seal.
+stored as ten masked digits, and each shard is masked with its own keystream.
 
-The mask is digit-wise addition modulo 10, chosen for one specific property:
-*every* key produces well-formed, plausible coordinates. Somebody who skims
-the source and guesses gets a valid-looking coordinate pair with no way to tell
-it apart from the real one.
+The mask is digit-wise addition modulo 10, chosen for one property: *every*
+key produces well-formed, plausible coordinates. Someone who skims the source
+and guesses gets a valid-looking coordinate pair with no way to tell it apart
+from the real one.
 
-**This is obfuscation, not encryption.** The game is a static page, so
-everything needed to compute the answer is, by definition, on the solver's
-machine. It defeats "view source", the network tab, and casual poking. It does
-not defeat somebody who sits down and reads the JavaScript properly — no
-client-side puzzle does. If that matters for your cache, pair this with a
-checker (GeoCheck, Certitude) and treat the in-game reveal as the reward for
-playing rather than as the only gate.
+**This is obfuscation, not security.** The game is a static page, so
+everything needed to compute the answer is on the solver's machine. It stops
+"view source", the network tab and casual poking. It does not stop someone
+who reads the JavaScript properly, and no client-side puzzle can. If that
+matters for your cache, pair it with a checker (GeoCheck, Certitude) and
+treat the in-game reveal as the reward for playing rather than the only gate.
 
 Set `masked: false` in the config if you want plain digits while testing your
 own build.
 
 ---
 
-## Customising
+## Saves
 
-Everything a player reads lives in **`js/story.js`** as `{ de, en }` pairs —
-the cast, the interface strings, every line of dialogue, the rank texts and the
-generated log entry. Translating the game or rewriting the jokes for your own
-cache means editing that one file and nothing else.
+Progress is saved in `localStorage` on the player's own device, after every
+step, so a reload carries on from the same line, mid-interaction included.
 
-| File | What is in it |
-|------|---------------|
-| `js/coords.js` | Cache config, the digit mask, coordinate formatting |
-| `js/audio.js` | The whole soundtrack and every sound effect, synthesised |
-| `js/art.js` | Sprite grids, palettes, the 3×5 bitmap font, drawing primitives |
-| `js/hosts.js` | R-3MI and V-TGM: procedural bodies, expressions, arm poses |
-| `js/logo.js` | The Kalibrierungsanlage badge and the cold-start sequence |
-| `js/scenes.js` | Backdrops, weather, particles, transitions, the stage |
-| `js/story.js` | **All text.** Cast, UI strings, script, scoring thresholds |
-| `js/game.js` | State, save/load, render loop, typewriter, GPSr panel |
-| `tools/setup.html` | Cache-owner console — coordinates in, config block out |
+| Key | What it is |
+|-----|------------|
+| `liebe-auf-den-ersten-log/v4` | The current save: language, sound, story position, every choice, whether the final has been earned, finished runs |
+| `liebe-auf-den-ersten-log/v3` | The save of the previous (dating-sim) version. **Read once, never changed or deleted.** |
+| `liebe-auf-den-ersten-log/findings` | The previous version's collectibles. **Not used, never changed or deleted.** |
+| `liebe-auf-den-ersten-log/v4-corrupt` | Only appears if a v4 save ever fails to parse: a copy of it, taken before a fresh file starts |
 
-Difficulty lives in `STORY.GOLD` and `STORY.SILVER` near the bottom of
-`js/story.js`. Raising `GOLD` makes the digits harder to earn.
+Coming from the previous version:
 
-**The cache's own name is translated too.** `cacheName` and
-`cacheNameLines` in `js/story.js` feed the badge's neon banner, the
-title-screen heading, the in-game top bar and the browser tab. The rest
-of the badge comes from `facility`, `motto`, `facilityTag` and
-`sectorTab` in the same block. All of it is drawn in the 3×5 bitmap
-font, which has no umlauts — keep replacement strings to plain A–Z,
-digits and basic punctuation.
+* Language and sound settings carry over.
+* A player who had passed all three assessments there keeps access to the
+  final. The title screen offers the coordinates straight away, and the new
+  story is there to play on top.
+* A player who was part-way through sees a one-time notice that the story has
+  changed and starts the new one fresh.
 
-**Replay content lives in `js/story.js` too.** `banter` holds what the
-units say each time you come back to the hub, in pools picked by what just
-happened: a pass, a fail, two passes, all three, or a lot of attempts. No
-line repeats until its pool has run out. `retakes` holds the line each
-subject opens with when you retake their assessment, including one for
-coming back after you have already passed. A wrong-answer beat can carry
-an `again` text that V-TGM uses from the second time on.
-
-**Findings** are twenty collectibles in V-TGM's file on the player, listed in
-`findings`. Some come from choices (`ach: "id"` on the choice), others from
-the engine: a first pass, a failed record, a perfect score, five wrong
-quiz answers, a third attempt, retaking a passed assessment, switching
-language mid-assessment, copying the final log. Locked ones show a hint
-instead of their title. They are stored under their own `localStorage` key,
-so "start over" keeps them. That is on purpose: they are a reason to come
-back and pick the answers you skipped. The "perfect" finding is checked
-against the best score the script allows, worked out at load time, so
-changing a beat's points cannot make it impossible to get.
-
-**The two units follow Kalibrierungsanlage canon:** R-3MI always speaks German
-and V-TGM always speaks English, whichever language the interface is set to.
-The half of the `{ de, en }` pair that is not the spoken line is shown as a
-subtitle underneath. The engine decides which is which from `nativeLang` on the
-cast entry, so a new character speaking a fixed language needs one field.
+**Start this file over** (top bar, title screen, reward) replays the story and
+keeps the earned final. **Erase everything** on the title screen and the
+reward wipes the current save back to a new game but keeps the language and
+sound settings. It still never touches the old keys above. Both ask first.
 
 ---
 
-## What is in the box
+## Customising
 
-- **Three assessments** with branching reactions, per-route ranks, a knowledge
-  check and a memory check each, and a real ROT13 puzzle on Mysti's route
-- **Built to be replayed:** hub banter that changes with every visit and
-  reacts to how you did, subjects who notice when you come back, V-TGM
-  losing patience with repeat wrong answers, and twenty **findings** to
-  collect, most of them for the answers nobody picks the first time
-- **R-3MI and V-TGM** drawn procedurally, with nine expressions and eleven arm
-  poses that blend rather than snap, floating emotes from their expression
-  sheets, bubbling coolant tanks and coiled feed lines
-- **The Kalibrierungsanlage badge** rebuilt in pixels from the facility's own
-  artwork — the chrome medallion with its faceted crystal heart, neon rings and
-  running heartbeat trace, the bevelled plate, the motto strip, the cache's name
-  on a neon banner and the sector tab — assembling after a cold-start log
-- **Hand-authored pixel art** on a 320×180 backbuffer: animated backdrops,
-  drifting clouds, rain with splashes, fireflies, bats, dust motes, a wandering
-  Muggle with a dog, block-dissolve scene transitions, confetti, idle bob,
-  blinking, reaction hops and recoils, and mouths that move while their owner
-  is talking
-- **A soundtrack with no audio files.** A small tracker: pulse waves at three
-  duty cycles, triangle bass, filtered-noise percussion and a feedback delay,
-  playing six tracks — one for the title and one per location — plus fourteen
-  synthesised sound effects
-- **A GPSr panel** that hunts for satellites, scrambles the digits it does not
-  have yet, and flips them into place as you earn them
-- **German and English**, switchable at any point mid-sentence
-- **Offline-capable** — a service worker precaches everything, so the game
-  works in the field where the signal does not
-- Keyboard, mouse and touch controls; `prefers-reduced-motion` respected;
-  live regions for screen readers
-- **Built to run on a phone in a field.** The static half of every backdrop is
-  baked once into an offscreen canvas and blitted; sprite variants are
-  rasterised once and cached; limbs draw as spans rather than stamped discs;
-  and the soundtrack stops when the tab is hidden. Together that is roughly
-  60% fewer draw calls per frame than the naive version
+Everything a player reads lives in **`js/story.js`** as `{ de, en }` pairs:
+the cast, the interface strings, every line, every choice and every reaction.
+Translating the game or rewriting its jokes means editing that file and
+nothing else. `node tests/run.js` will tell you if a translation is missing,
+if a German line slipped into English, or if a string the canvas draws uses a
+letter the pixel font does not have.
+
+Scenes have stable IDs (`o.print`, `m1.photo`, `m2.annotate`, `m3.form`, `end`
+and so on). A scene is a list of lines, plus at most one choice or
+interaction. Lines and branches can carry conditions on earlier choices
+(`if: { sig: "fold" }`). Short reactions to things the player does inside
+an interaction, such as inspecting an object, live in `asides`.
+
+| File | What is in it |
+|------|---------------|
+| `js/coords.js` | Cache config, the digit mask, coordinate formatting. **Owner file; generated by `tools/setup.html`.** |
+| `js/story.js` | **All text** and the scene graph. Pure data. |
+| `js/logic.js` | The story runner: moves through scenes, applies choices and interactions. Pure, no DOM. |
+| `js/progress.js` | The save file, migration from old saves, and the record → shard adapter. Pure, no DOM. |
+| `js/scenes.js` | Drawing: the archive, the three recordings, the form, transitions, particles |
+| `js/game.js` | The page: typewriter, buttons, pointer and keyboard input, file panel, reward, title |
+| `js/emblem.js` | The Team_Aperture emblem as palette data, and the two stamp halves derived from it |
+| `js/art.js` | Palettes, the 3×5 bitmap font, drawing primitives |
+| `js/hosts.js` | R-3MI and V-TGM: procedural bodies, expressions, arm poses |
+| `js/logo.js` | The Kalibrierungsanlage badge and the cold-start sequence |
+| `js/audio.js` | The soundtrack and every sound effect, synthesised |
+| `tools/setup.html` | Cache-owner console: coordinates in, config block out |
+
+**The cache's own name is translated too.** `cacheName` and `cacheNameLines`
+feed the badge's neon banner, the title heading, the top bar and the browser
+tab. The rest of the badge comes from `facility`, `motto`, `facilityTag` and
+`sectorTab`. Canvas text uses the 3×5 bitmap font: A–Z, digits, common
+punctuation and Ä/Ö/Ü (ß is drawn as SS).
+
+**The emblem** is the team's own pixel mark, taken from the sister project
+*Die Kalibrierungsanlage III* (`src/art/brand/emblem.ts`, still frame). The
+two stamps the players press are cut from that one grid at the seam where
+the two hands meet. They are not drawn separately, and the test suite checks
+that the two halves plus the spark rebuild the original pixel for pixel. To
+swap the mark, replace the rows in `js/emblem.js` with another render of the
+same size.
+
+---
+
+## Tests
+
+```bash
+node tests/run.js      # story graph, every route, saves, adapter, codec — no browser needed
+node tests/e2e.js      # the real page in headless Chromium (needs Playwright)
+```
+
+`tests/run.js` walks **every combination** of decisions and interaction
+strategies (7,776 routes) and checks that each one reaches the ending, files
+all three records, unlocks the final and never gets stuck. It reloads the save
+at every single step of a route and checks that play carries on identically.
+It also covers the old-save migration, corrupt saves, replay versus erase,
+the adapter, the codec with leading-zero digits, the owner tool's parser and
+the emblem split.
+
+`tests/e2e.js` plays two contrasting routes in a real browser, one
+keyboard-only on a desktop and one touch-only on a phone. It also switches
+language mid-interaction, reloads mid-interaction, and checks the reward, the
+copy button and the outgoing tray. It covers landscape phones, old and corrupt
+saves, blocked storage, offline use under a sub-path, `file://` and the setup
+round trip. It never prints the coordinates.
 
 ---
 
@@ -250,13 +262,14 @@ cast entry, so a new character speaking a fixed language needs one field.
 
 Part of the Team_Aperture Kalibrierungsanlage series. R-3MI and V-TGM, their
 colours and their two-language double act come from
-[anlage-ii](https://github.com/Team-Aperture/anlage-ii); the badge follows the
-house style of
+[anlage-ii](https://github.com/Team-Aperture/anlage-ii). The emblem comes from
+[kalibrierungsanlage-iii](https://github.com/Team-Aperture/kalibrierungsanlage-iii).
+The badge follows the house style of
 [rundheitsprotokoll](https://github.com/Team-Aperture/rundheitsprotokoll).
 
 ## Disclaimer
 
 Unofficial, non-commercial fan project. Not affiliated with, endorsed by or
-sponsored by Geocaching HQ, Groundspeak, or any listing platform. All characters
-and cache listings are fictional. Please cache responsibly, respect local rules,
-and do not feed the Muggles.
+sponsored by Geocaching HQ, Groundspeak, or any listing platform. All
+characters are fictional. Please cache responsibly, respect local rules, and
+do not feed the Muggles.
