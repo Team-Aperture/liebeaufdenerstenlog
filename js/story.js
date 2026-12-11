@@ -1,1210 +1,876 @@
 /* =====================================================================
- * story.js — cast, interface strings and every line of the script.
+ * story.js — every word of the game, in German and English.
  *
- * Every piece of prose is a { de, en } pair. Nothing else in the code
- * base contains user-facing text, so translating the game means editing
- * this one file and nothing else.
+ * This file is pure data: no drawing and no input. The engine
+ * (logic.js) walks it and game.js puts it on screen.
  *
- * Two speakers are special, and follow Kalibrierungsanlage canon:
- *   R-3MI speaks German, always. In English mode her line is shown in
- *   German with an English subtitle underneath.
- *   V-TGM speaks English, always, with a German subtitle in German mode.
- * The engine reads `nativeLang` on the cast entry to decide which half
- * of the pair is the spoken line and which is the subtitle.
+ * SHAPE
+ *   scenes[id]   a stable id, the room it plays in, its lines, then what
+ *                happens next ({goto}, {choice}, {interaction} or {end}).
+ *   asides[key]  short line runs an interaction plays while it stays
+ *                open (inspecting an object, restoring a camera ...).
+ *   L(who, de, en, extra)  one line. `who` is anlage | r3mi | vtgm | note.
+ *
+ * LANGUAGE
+ *   R-3MI speaks German and V-TGM speaks English, whatever language the
+ *   interface is set to; the other language rides underneath as a
+ *   subtitle. The facility and the archive notes follow the interface.
+ *   So for R-3MI `de` is what he says and `en` the subtitle, and the
+ *   other way round for V-TGM.
+ *
+ * EXTRAS on a line
+ *   if:   { sig | cam | note | souvenir | first: value or [values] }
+ *         the line only plays on matching routes.
+ *   view: changes to what the stage shows. They accumulate through a
+ *         scene, so a reload mid-scene lands on the same picture.
+ *   set:  { record: n } files a record when the line comes up.
+ *   pose: { r3mi: "expr/pose", vtgm: "expr/pose" }
+ *   cue:  a one-off sound or animation (printer, erase, fold ...).
  * ===================================================================== */
 "use strict";
 
-window.STORY = (function () {
+(function (root) {
+  const L = (who, de, en, extra) => Object.assign({ who: who, text: { de: de, en: en } }, extra || {});
+  const T = (de, en) => ({ de: de, en: en });
 
   /* ------------------------------------------------------------------
    * Cast
    * ------------------------------------------------------------------ */
-  const chars = {
-    you:   { name: { de: "Du", en: "You" }, tint: "#ffd15c", sprite: "you" },
-
-    /* The two units of the facility. Colours match KA-II's design system. */
-    r3mi: {
-      name: { de: "R-3MI", en: "R-3MI" }, tint: "#2ecf62",
-      host: "r3mi", nativeLang: "de"
-    },
-    vtgm: {
-      name: { de: "V-TGM", en: "V-TGM" }, tint: "#c0322c",
-      host: "vtgm", nativeLang: "en"
-    },
-    units: { name: { de: "R-3MI & V-TGM", en: "R-3MI & V-TGM" }, tint: "#c3a8d8", host: "r3mi" },
-    system: { name: { de: "ANLAGE", en: "FACILITY" }, tint: "#3a8fd4", system: true },
-
-    petra: { name: { de: "Petra Petling", en: "Petra Petling" }, tint: "#3f8f5e", sprite: "petra" },
-    nando: { name: { de: "Nando Nano", en: "Nando Nano" },       tint: "#7d8794", sprite: "nando" },
-    mysti: { name: { de: "Mysti Fünf-Sterne", en: "Mysti Five-Star" }, tint: "#7a4fae", sprite: "mysti" }
-  };
-
-  const routes = ["petra", "nando", "mysti"];
-
-  const routeMeta = {
-    petra: {
-      scene: "forest", track: "petra",
-      tagline: {
-        de: "Klassisch, wasserdicht, emotional leicht feucht.",
-        en: "Classic, waterproof, emotionally a little damp."
-      },
-      dt: "D 1.5 / T 2.0",
-      spec: { de: "PRÜFKÖRPER 01", en: "TEST SUBJECT 01" }
-    },
-    nando: {
-      scene: "city", track: "nando",
-      tagline: {
-        de: "Winzig, magnetisch, schwer zu greifen.",
-        en: "Tiny, magnetic, hard to get hold of."
-      },
-      dt: "D 2.5 / T 1.5",
-      spec: { de: "PRÜFKÖRPER 02", en: "TEST SUBJECT 02" }
-    },
-    mysti: {
-      scene: "ruins", track: "mysti",
-      tagline: {
-        de: "Kompliziert, rätselhaft, 47 Tabs offen.",
-        en: "Complicated, cryptic, 47 tabs open."
-      },
-      dt: "D 5.0 / T 3.5",
-      spec: { de: "PRÜFKÖRPER 03", en: "TEST SUBJECT 03" }
-    }
+  const cast = {
+    anlage: { name: T("ANLAGE", "ANLAGE"), tint: "#7fdcff", system: true },
+    r3mi:   { name: T("R-3MI", "R-3MI"), tint: "#5ee88a", host: "r3mi", speaks: "de" },
+    vtgm:   { name: T("V-TGM", "V-TGM"), tint: "#ff8278", host: "vtgm", speaks: "en" },
+    note:   { name: T("Archiv", "Archive"), tint: "#f0c27a", note: true }
   };
 
   /* ------------------------------------------------------------------
-   * Interface strings
+   * Interface text
    * ------------------------------------------------------------------ */
   const ui = {
     de: {
-      /* The cache's own name. `cacheNameLines` is the same name split
-       * where the title-screen heading should wrap. */
       cacheName: "Liebe auf den ersten Log",
       cacheNameLines: ["Liebe auf", "den ersten Log"],
+      /* Read by the title badge (logo.js). */
       facility: "DIE KALIBRIERUNGSANLAGE",
-      sector: "SEKTOR 7C - ABT. EMOTIONALE VERTRAEGLICHKEIT",
-      /* The two lines along the bottom of the badge. `sectorTab` is the
-       * code in the little certification tab in the corner. */
       facilityTag: "EINRICHTUNG ZUR PRAEZISIONSKALIBRIERUNG",
       sectorTab: "7C",
       motto: "TESTEN. MESSEN. VERLIEBEN.",
-      subtitle: "Sektor 7C der Kalibrierungsanlage — mit Final-Koordinaten",
-      start: "▶ Prüfung beginnen",
-      resume: "▶ Weiterspielen",
-      newGame: "Neu anfangen",
-      affection: "Zuneigung",
-      logQuality: "Log-Qualität",
-      restart: "↻ Neustart",
-      on: "AN", off: "AUS", lang: "EN",
-      hint: "Antwort antippen oder Tasten 1–4. Enter = weiter.",
-      continue: "Weiter",
-      saved: "Fortschritt wird lokal gespeichert",
-      confirm: "Wirklich alles löschen und neu anfangen?",
-      gpsTitle: "FINAL-KOORDINATEN",
-      gpsSearching: "Suche Satelliten …",
-      gpsLocked: "POSITION FIXIERT",
-      gpsSubtitle: "Jede bestandene Prüfung gibt einen Teil frei.",
-      posted: "Listing-Koordinaten",
-      checksum: "Quersumme aller Ziffern",
-      copy: "Koordinaten kopieren",
-      copied: "Kopiert!",
-      openMap: "Karte öffnen",
-      checker: "Lösung prüfen",
-      hintLabel: "Hinweis (ROT13)",
-      distance: "Entfernung vom Listing",
-      hub: "Welchen Prüfkörper nimmst du dir als Nächstes vor?",
-      hubSub: "Drei Prüfungen. Drei Herzen. Zehn Ziffern.",
-      statusOpen: "offen",
-      statusGold: "★ BESTANDEN — Ziffern gesichert",
-      statusSilver: "KNAPP DANEBEN — nochmal",
-      statusBronze: "DURCHGEFALLEN — nochmal",
-      replay: "Prüfung wiederholen",
-      goFinal: "Zum Final",
-      rank: "PRÜFPROTOKOLL",
-      shardWon: "ZIFFERN FREIGESCHALTET",
-      shardLost: "KEINE ZIFFERN",
-      backToHub: "Zurück zur Anlage",
-      copyLog: "Log kopieren",
-      endingTitle: "GEFUNDEN",
-      disclaimer: "Inoffizielles, nicht-kommerzielles Fanprojekt. Nicht mit Geocaching HQ / Groundspeak verbunden. Alle Figuren sind erfunden. Bitte verantwortungsvoll cachen und die Muggel nicht füttern.",
-      offlineReady: "Offline spielbar",
-      skip: "Text sofort anzeigen",
-      music: "Musik",
       bootLines: [
         "KALIBRIERUNGSANLAGE - KALTSTART",
         "SEKTOR 7C ... ONLINE. WIE IMMER.",
-        "ABT. EMOTIONALE VERTRAEGLICHKEIT ... ENTSTAUBT",
-        "PRUEFKOERPER 01 / 02 / 03 ... ONLINE",
+        "ARCHIV 7C ... ENTSTAUBT",
+        "DRUCKER ... PAPIER: JA. TONER: VIELLEICHT.",
         "MOBILE EINHEITEN ... R-3MI, V-TGM",
-        "ABTEILUNG ENTSPERRT. LEIDER."
+        "EIN VORGANG IST OFFEN. EINER ZU VIEL."
       ],
-      needAll: "Alle drei Prüfungen bestehen, dann rastet das GPS ein.",
-      findings: "Befunde",
-      findingsSub: "V-TGMs Akte über dich. Manche findet man nur mit Absicht.",
-      findingNew: "BEFUND ERFASST",
-      findingsTally: "Befunde erfasst",
-      findingsLeft: "Noch nicht alle. V-TGM hat Platz in der Akte.",
-      back: "Zurück"
+      sector: "SEKTOR 7C · ARCHIV",
+      subtitle: "Zwei Einheiten. Ein Wartungsprotokoll. Ein Feld für eine Unterschrift. Du bist das Archiv.",
+      titleNeed: "Rund 20–30 Minuten. Am Ende stehen die Final-Koordinaten.",
+      start: "▶ Neues Spiel",
+      resume: "▶ Weiterspielen",
+      openFile: "▶ Akte öffnen",
+      replay: "Akte neu aufrollen",
+      legacyOpen: "Koordinaten ansehen",
+      legacyNote: "Du hast das Final schon in einer früheren Fassung freigeschaltet. Die Koordinaten bleiben für dich offen. Die neue Geschichte kannst du trotzdem spielen.",
+      freshNotice: "Diese Fassung erzählt eine neue Geschichte. Dein angefangener Spielstand aus der alten Fassung bleibt auf diesem Gerät gespeichert, passt aber nicht in die neue Akte. Du fängst deshalb von vorn an.",
+      corruptNotice: "Der Spielstand war beschädigt. Eine Sicherung liegt daneben; du beginnst eine neue Akte.",
+      noStorage: "Dieses Gerät erlaubt kein Speichern. Du kannst trotzdem spielen, der Fortschritt hält nur bis zum Schließen.",
+      ok: "Verstanden",
+      lang: "EN", langName: "English",
+      sound: "Ton", on: "an", off: "aus",
+      restart: "↻",
+      restartLabel: "Akte von vorn beginnen",
+      confirmReplay: "Die Akte von vorn beginnen? Freigeschaltete Koordinaten bleiben erhalten.",
+      confirmReset: "Wirklich ALLES löschen – Fortschritt, Andenken und freigeschaltete Koordinaten?",
+      resetAll: "Alles löschen",
+      saved: "Fortschritt wird auf diesem Gerät gespeichert",
+      offlineReady: "Offline spielbar",
+      disclaimer: "Inoffizielles, nicht-kommerzielles Fanprojekt. Nicht mit Geocaching HQ / Groundspeak verbunden. Alle Figuren sind erfunden.",
+      skip: "Text sofort zeigen",
+      next: "Weiter",
+      cont: "Weiter",
+      hint: "Antippen, Enter oder Leertaste. Zahlen wählen Antworten.",
+      stageLabel: "Bühne",
+      /* the file panel */
+      fileTitle: "AKTE 7C-0001",
+      fileSub: "Wartungsprotokoll · Verantwortliche Einheit: ?",
+      fileSubDone: "Wartungsprotokoll · Verantwortliche Einheit: 1",
+      opening: "Unterschrift",
+      records: ["Der erste gemeinsame Log", "Bitte warten", "Ein Feld für zwei"],
+      recordN: "Aufzeichnung",
+      filed: "abgelegt",
+      open: "offen",
+      sigNames: { r3mi: "R-3MI behalten, V-TGM als Zeugin", vtgm: "V-TGM behalten, R-3MI als Zeuge", fold: "Rand umgefaltet" },
+      camNames: { his: "Erst Kamera R-3MI", hers: "Erst Kamera V-TGM" },
+      noteNames: { shift: "Schichtwechsel", chair: "Defekter Stuhlsensor", picnic: "Unerlaubtes Picknick" },
+      souvenirNames: { impression: "Stempelabdruck", paper: "Das Papier", sound: "Ablagegeräusch »Klonk«" },
+      counter: "Druckzähler",
+      copiesN: (n) => n + (n === 1 ? " Kopie" : " Kopien"),
+      tray: "Postausgang",
+      trayIdle: "leer",
+      trayBlink: "blinkt",
+      trayDest: "Empfänger: ▒▒-III",
+      trayDone: "3 Belege",
+      history: "Frühere Akten",
+      /* chapter cards on the stage */
+      chapterN: "AUFZEICHNUNG",
+      /* reward */
+      endingTitle: "FREIGABE",
+      coordsLabel: "Final-Koordinaten",
+      copy: "Koordinaten kopieren",
+      copied: "Kopiert ✓",
+      copyFailed: "Kopieren ging nicht – bitte markieren",
+      openOsm: "OpenStreetMap",
+      openGoogle: "Google Maps",
+      openGeo: "In Karten-App öffnen",
+      checker: "Lösung prüfen",
+      hintLabel: "Hinweis (ROT13, antippen zum Entschlüsseln)",
+      checksum: "Quersumme",
+      posted: "Listing-Koordinaten",
+      distance: "Entfernung vom Listing",
+      inspectTray: "Postausgang prüfen",
+      trayAria: "Postausgang prüfen – drei Belege",
+      receipt: (n, to) => "Beleg " + n + " · An: " + to + " · 1 Kopie",
+      unknown: "▒▒▒▒▒▒",
+      inspectReceipt: "Beleg 3 ansehen",
+      backToFile: "Zurück zur Akte",
+      backToTitle: "Zum Titel",
+      showAll: "Alle Zeilen zeigen",
+      /* interactions */
+      inspectPrompt: "Was fällt dir auf dem Foto auf? Antippen oder aus der Liste wählen.",
+      inspectDone: "untersucht",
+      cameraPrompt: "Welche Kamera zuerst wiederherstellen?",
+      camHis: "Kamera R-3MI wiederherstellen",
+      camHers: "Kamera V-TGM wiederherstellen",
+      camShowHis: "Ansicht: Kamera R-3MI",
+      camShowHers: "Ansicht: Kamera V-TGM",
+      playPrompt: "Spiel die Nacht Schritt für Schritt ab. Stromkurve und Raumansicht lassen sich umschalten.",
+      stepBack: "◀ Schritt zurück",
+      stepFwd: "Schritt vor ▶",
+      rewind: "⏮ Zurückspulen",
+      showRoom: "Raumansicht zeigen",
+      showTrace: "Stromkurve zeigen",
+      momentOf: (i, n) => "Moment " + i + " von " + n,
+      stampPrompt: "Wähle einen Stempel und setz ihn ins Feld. Die Reihenfolge ist egal.",
+      stampA: "Stempel V-TGM (rot) nehmen",
+      stampB: "Stempel R-3MI (grün) nehmen",
+      stampSubs: {
+        r3mi: { a: "aus dem Zeugenkästchen", b: "aus der Unterschrift" },
+        vtgm: { a: "aus der Unterschrift", b: "aus dem Zeugenkästchen" },
+        fold: { a: "durchs Papier gesehen", b: "durchs Papier gesehen" }
+      },
+      stampHeld: (who) => "In der Hand: Stempel " + who,
+      stampNone: "Kein Stempel in der Hand",
+      moveLeft: "◀", moveRight: "▶", moveUp: "▲", moveDown: "▼",
+      moveLeftL: "Nach links", moveRightL: "Nach rechts", moveUpL: "Nach oben", moveDownL: "Nach unten",
+      place: "Hier stempeln",
+      undo: "↶ Rückgängig",
+      reset: "Zurücksetzen",
+      auto: "Automatisch ausrichten",
+      position: (x, y) => "Spalte " + x + ", Reihe " + y,
+      placedAt: (who, x, y) => "Stempel " + who + " gesetzt: Spalte " + x + ", Reihe " + y,
+      stampKeys: "Pfeiltasten bewegen, Enter stempelt, U macht rückgängig.",
+      souvenirPrompt: "Welches Andenken kommt in die Akte?"
     },
     en: {
       cacheName: "Love On The First Log",
       cacheNameLines: ["Love On", "The First Log"],
       facility: "DIE KALIBRIERUNGSANLAGE",
-      sector: "SECTOR 7C - EMOTIONAL COMPATIBILITY DEPT.",
       facilityTag: "PRECISION CALIBRATION FACILITY",
       sectorTab: "7C",
       motto: "TESTEN. MESSEN. VERLIEBEN.",
-      subtitle: "Sector 7C of the Calibration Facility — with final coordinates",
-      start: "▶ Begin assessment",
-      resume: "▶ Continue",
-      newGame: "Start over",
-      affection: "Affection",
-      logQuality: "Log quality",
-      restart: "↻ Restart",
-      on: "ON", off: "OFF", lang: "DE",
-      hint: "Tap an answer or press 1–4. Enter to advance.",
-      continue: "Continue",
-      saved: "Progress is saved on this device",
-      confirm: "Erase everything and start over?",
-      gpsTitle: "FINAL COORDINATES",
-      gpsSearching: "Acquiring satellites …",
-      gpsLocked: "POSITION LOCKED",
-      gpsSubtitle: "Every assessment you pass releases a piece.",
-      posted: "Posted coordinates",
-      checksum: "Cross-sum of all digits",
-      copy: "Copy coordinates",
-      copied: "Copied!",
-      openMap: "Open map",
-      checker: "Check solution",
-      hintLabel: "Hint (ROT13)",
-      distance: "Distance from posted",
-      hub: "Which test subject are you taking on next?",
-      hubSub: "Three assessments. Three hearts. Ten digits.",
-      statusOpen: "open",
-      statusGold: "★ PASSED — digits secured",
-      statusSilver: "NEAR MISS — try again",
-      statusBronze: "FAILED — try again",
-      replay: "Retake this assessment",
-      goFinal: "To the final",
-      rank: "ASSESSMENT RECORD",
-      shardWon: "DIGITS UNLOCKED",
-      shardLost: "NO DIGITS",
-      backToHub: "Back to the facility",
-      copyLog: "Copy log",
-      endingTitle: "FOUND IT",
-      disclaimer: "Unofficial, non-commercial fan project. Not affiliated with Geocaching HQ / Groundspeak. All characters are fictional. Please cache responsibly and do not feed the Muggles.",
-      offlineReady: "Playable offline",
-      skip: "Show full text",
-      music: "Music",
       bootLines: [
         "CALIBRATION FACILITY - COLD START",
         "SECTOR 7C ... ONLINE. AS ALWAYS.",
-        "EMOTIONAL COMPATIBILITY DEPT. ... DUSTED OFF",
-        "TEST SUBJECTS 01 / 02 / 03 ... ONLINE",
+        "ARCHIVE 7C ... DUSTED OFF",
+        "PRINTER ... PAPER: YES. TONER: MAYBE.",
         "MOBILE UNITS ... R-3MI, V-TGM",
-        "DEPARTMENT UNLOCKED. REGRETTABLY."
+        "ONE CASE IS OPEN. ONE TOO MANY."
       ],
-      needAll: "Pass all three assessments and the GPSr locks on.",
-      findings: "Findings",
-      findingsSub: "V-TGM's file on you. Some of these you only find on purpose.",
-      findingNew: "FINDING RECORDED",
-      findingsTally: "findings recorded",
-      findingsLeft: "Not all of them yet. V-TGM has room in the file.",
-      back: "Back"
+      sector: "SECTOR 7C · ARCHIVE",
+      subtitle: "Two units. One maintenance log. One field for one signature. You are the archive.",
+      titleNeed: "About 20–30 minutes. The final coordinates are waiting at the end.",
+      start: "▶ New game",
+      resume: "▶ Continue",
+      openFile: "▶ Open the file",
+      replay: "Reopen the case",
+      legacyOpen: "View coordinates",
+      legacyNote: "You already unlocked the final in an earlier version. The coordinates stay open for you. You can still play the new story.",
+      freshNotice: "This version tells a new story. Your unfinished save from the old version stays stored on this device, but it does not fit the new file, so you start from the beginning.",
+      corruptNotice: "The save was damaged. A backup was kept next to it; you are starting a new file.",
+      noStorage: "This device does not allow saving. You can still play; progress lasts until you close the page.",
+      ok: "Got it",
+      lang: "DE", langName: "Deutsch",
+      sound: "Sound", on: "on", off: "off",
+      restart: "↻",
+      restartLabel: "Start the file over",
+      confirmReplay: "Start the file over? Unlocked coordinates stay unlocked.",
+      confirmReset: "Really erase EVERYTHING – progress, keepsakes and unlocked coordinates?",
+      resetAll: "Erase everything",
+      saved: "Progress is saved on this device",
+      offlineReady: "Playable offline",
+      disclaimer: "Unofficial, non-commercial fan project. Not affiliated with Geocaching HQ / Groundspeak. All characters are fictional.",
+      skip: "Show full text",
+      next: "Next",
+      cont: "Continue",
+      hint: "Tap, Enter or Space. Number keys pick answers.",
+      stageLabel: "Stage",
+      fileTitle: "FILE 7C-0001",
+      fileSub: "Maintenance log · Responsible unit: ?",
+      fileSubDone: "Maintenance log · Responsible unit: 1",
+      opening: "Signature",
+      records: ["The First Shared Log", "Please Wait", "One Field for Two"],
+      recordN: "Recording",
+      filed: "filed",
+      open: "open",
+      sigNames: { r3mi: "Kept R-3MI, V-TGM as witness", vtgm: "Kept V-TGM, R-3MI as witness", fold: "Folded the margin" },
+      camNames: { his: "R-3MI's camera first", hers: "V-TGM's camera first" },
+      noteNames: { shift: "Shift change", chair: "Defective chair sensor", picnic: "Unauthorized picnic" },
+      souvenirNames: { impression: "Stamp impression", paper: "The paper", sound: "Filing sound 'klonk'" },
+      counter: "Printer counter",
+      copiesN: (n) => n + (n === 1 ? " copy" : " copies"),
+      tray: "Outgoing mail",
+      trayIdle: "empty",
+      trayBlink: "blinking",
+      trayDest: "Recipient: ▒▒-III",
+      trayDone: "3 receipts",
+      history: "Earlier files",
+      chapterN: "RECORDING",
+      endingTitle: "RELEASED",
+      coordsLabel: "Final coordinates",
+      copy: "Copy coordinates",
+      copied: "Copied ✓",
+      copyFailed: "Copy failed – please select the text",
+      openOsm: "OpenStreetMap",
+      openGoogle: "Google Maps",
+      openGeo: "Open in maps app",
+      checker: "Check solution",
+      hintLabel: "Hint (ROT13, tap to decode)",
+      checksum: "Cross-sum",
+      posted: "Posted coordinates",
+      distance: "Distance from posted",
+      inspectTray: "Inspect outgoing mail",
+      trayAria: "Inspect outgoing mail – three receipts",
+      receipt: (n, to) => "Receipt " + n + " · To: " + to + " · 1 copy",
+      unknown: "▒▒▒▒▒▒",
+      inspectReceipt: "Inspect receipt 3",
+      backToFile: "Back to the file",
+      backToTitle: "To the title",
+      showAll: "Show all lines",
+      inspectPrompt: "What stands out in the photo? Tap it or pick from the list.",
+      inspectDone: "examined",
+      cameraPrompt: "Which camera should be restored first?",
+      camHis: "Restore R-3MI's camera",
+      camHers: "Restore V-TGM's camera",
+      camShowHis: "View: R-3MI's camera",
+      camShowHers: "View: V-TGM's camera",
+      playPrompt: "Step through the night. You can switch between the power trace and the room view.",
+      stepBack: "◀ Step back",
+      stepFwd: "Step forward ▶",
+      rewind: "⏮ Rewind",
+      showRoom: "Show room view",
+      showTrace: "Show power trace",
+      momentOf: (i, n) => "Moment " + i + " of " + n,
+      stampPrompt: "Pick a stamp and press it into the field. Either order works.",
+      stampA: "Take V-TGM's stamp (red)",
+      stampB: "Take R-3MI's stamp (green)",
+      stampSubs: {
+        r3mi: { a: "from the witness box", b: "from the signature" },
+        vtgm: { a: "from the signature", b: "from the witness box" },
+        fold: { a: "seen through the paper", b: "seen through the paper" }
+      },
+      stampHeld: (who) => "In hand: " + who + "'s stamp",
+      stampNone: "No stamp in hand",
+      moveLeft: "◀", moveRight: "▶", moveUp: "▲", moveDown: "▼",
+      moveLeftL: "Move left", moveRightL: "Move right", moveUpL: "Move up", moveDownL: "Move down",
+      place: "Stamp here",
+      undo: "↶ Undo",
+      reset: "Reset",
+      auto: "Align automatically",
+      position: (x, y) => "Column " + x + ", row " + y,
+      placedAt: (who, x, y) => who + "'s stamp placed: column " + x + ", row " + y,
+      stampKeys: "Arrow keys move, Enter stamps, U undoes.",
+      souvenirPrompt: "Which keepsake goes into the file?"
     }
   };
 
   /* ------------------------------------------------------------------
-   * Script
-   *
-   * Node shape:
-   *   who      speaker key
-   *   scene    backdrop id
-   *   weather  "rain" | "muggle" | "night"
-   *   fx       "hearts" | "sparks" | "thorns" | "shake" | "glitch"
-   *   r3mi     "expression/pose" for the green unit on this beat
-   *   vtgm     "expression/pose" for the red unit on this beat
-   *   emote    { who, kind } floating symbol
-   *   text     { de, en }
-   *   next     id for a plain Continue
-   *   choices  [{ t:{de,en}, to, aff, log, fx, right }]
-   *   quiz     true — this beat has exactly one correct answer
-   *   route    marks this node as part of an assessment
-   *   end      route id — finish the assessment and score it
+   * Scenes
    * ------------------------------------------------------------------ */
-  const nodes = {
+  const scenes = {
 
-    /* ================= PROLOGUE ================= */
-    pro1: {
-      who: "system", scene: "event", fx: "glitch",
-      r3mi: "neutral/idle", vtgm: "neutral/idle",
-      text: {
-        de: "SEKTOR 7C — ABTEILUNG EMOTIONALE VERTRÄGLICHKEIT. LETZTE KALIBRIERUNG: VOR SEHR LANGER ZEIT. BESUCHER ERKANNT.",
-        en: "SECTOR 7C — EMOTIONAL COMPATIBILITY DEPARTMENT. LAST CALIBRATION: A VERY LONG TIME AGO. VISITOR DETECTED."
-      },
-      next: "pro2"
-    },
-    pro2: {
-      who: "r3mi", scene: "event", r3mi: "happy/cheer", vtgm: "suspicious/idle",
-      emote: { who: "r3mi", kind: "sparkle" },
-      text: {
-        de: "„Oh! Ein Besucher! In Sektor 7C! — Also, in Sektor 7C sind ständig Besucher. Hier passiert ja ALLES. Aber in DIESER Abteilung! Weißt du, wie lange ich darauf gewartet habe?“",
-        en: "“Oh! A visitor! In Sector 7C! — Well, Sector 7C has visitors all the time. EVERYTHING happens here. But in THIS department! Do you know how long I have waited for this?”"
-      },
-      next: "pro3"
-    },
-    pro3: {
-      who: "vtgm", scene: "event", r3mi: "happy/present", vtgm: "annoyed/crossed",
-      text: {
-        de: "Alles in dieser Anlage passiert in Sektor 7C. Die Rundheitsprüfungen. Das Pausenprotokoll. Diese Abteilung war die eine, die wir uns geeinigt hatten, nie wieder einzuschalten.",
-        en: "Everything in this facility happens in Sector 7C. The roundness tests. The break protocol. This department was the one we agreed never to switch back on."
-      },
-      next: "pro4"
-    },
-    pro4: {
-      who: "r3mi", scene: "event", r3mi: "curious/point", vtgm: "annoyed/crossed",
-      text: {
-        de: "„Details. — Also: Das hier ist die Verträglichkeitsprüfung. Wir haben drei Prüfkörper. Du bist das Messgerät.“",
-        en: "“Details. — Anyway: this is the compatibility assessment. We have three test subjects. You are the instrument.”"
-      },
-      next: "pro5"
-    },
-    pro5: {
-      who: "vtgm", scene: "event", r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Es sind Dosen. Uns ist bewusst, wie das klingt.",
-        en: "They are containers. We are aware of how that sounds."
-      },
-      next: "pro6"
-    },
-    pro6: {
-      who: "r3mi", scene: "event", r3mi: "happy/cheer", vtgm: "neutral/idle",
-      emote: { who: "r3mi", kind: "heart" },
-      text: {
-        de: "„Jede Prüfung, die du bestehst, gibt einen Teil der Final-Koordinaten frei. Alle drei — und dein GPS rastet ein!“",
-        en: "“Every assessment you pass releases part of the final coordinates. All three, and your GPSr locks on!”"
-      },
-      next: "pro7"
-    },
-    pro7: {
-      who: "vtgm", scene: "event", r3mi: "happy/idle", vtgm: "neutral/point",
-      text: {
-        de: "Bestehen heißt bestehen. Nett sein reicht nicht. Wir messen auch, was du ins Logbuch schreibst.",
-        en: "Passing means passing. Being nice is not enough. We also measure what you write in the logbook."
-      },
-      next: "pro8"
-    },
-    pro8: {
-      who: "r3mi", scene: "event", r3mi: "proud/hips", vtgm: "annoyed/crossed",
-      emote: { who: "vtgm", kind: "anger" },
-      text: {
-        de: "„Und du musst alle drei daten. Gleichzeitig. Das nennt man einen Multi!“",
-        en: "“And you have to date all three. Concurrently. That's called a multi-cache!”"
-      },
-      next: "pro9"
-    },
-    pro9: {
-      who: "vtgm", scene: "event", r3mi: "happy/idle", vtgm: "annoyed/crossed",
-      text: {
-        de: "Das bedeutet das nicht.",
-        en: "That is not what that means."
-      },
-      next: "hub"
-    },
-
-    hub: { hub: true, scene: "event", who: "units" },
-
-    /* ================= PETRA — PRÜFKÖRPER 01 ================= */
-    pe1: {
-      route: "petra", who: "petra", scene: "forest",
-      r3mi: "happy/present", vtgm: "neutral/idle",
-      text: {
-        de: "Petra steht unter einer sehr romantischen Eiche und hält einen Petling hoch, aus dem Wasser läuft. „Hallo! Mein Logbuch ist ein Smoothie. Diese Dose liegt hier seit 2007. Unter genau dieser Eiche.“",
-        en: "Petra stands beneath a very romantic oak, holding up a petling with water running out of it. “Hi! My logbook is a smoothie. This container has been here since 2007. Under this exact oak.”"
-      },
-      choices: [
-        { t: { de: "Wartungsset zücken. Trockenes Logbuch, neuer O-Ring, frischer Bleistift.", en: "Produce a maintenance kit. Dry logbook, new O-ring, fresh pencil." }, to: "pe1a", aff: 2, log: 2, fx: "hearts" },
-        { t: { de: "„2007? Da war ich noch nicht mal angemeldet.“", en: "“2007? I hadn't even signed up back then.”" }, to: "pe1b", aff: 1, log: 1 },
-        { t: { de: "„TFTC.“ Und weitergehen.", en: "“TFTC.” And walk on." }, to: "pe1c", aff: -2, log: -2, ach: "tftc" }
-      ]
-    },
-    pe1a: {
-      route: "petra", who: "petra", scene: "forest", r3mi: "happy/cheer", vtgm: "neutral/idle",
-      emote: { who: "petra", kind: "heart" },
-      text: {
-        de: "Petra sieht dich an, wie andere Leute Sonnenuntergänge ansehen. „Du hast einen ERSATZ-O-RING dabei.“ — „Zwei“, sagst du. Irgendwo in den Bäumen macht R-3MI ein Geräusch wie ein zerknautschtes Herz.",
-        en: "Petra looks at you the way other people look at sunsets. “You are carrying a SPARE O-RING.” “Two,” you say. Somewhere in the trees, R-3MI makes a noise like a crumpling heart."
-      },
-      next: "pe2"
-    },
-    pe1b: {
-      route: "petra", who: "petra", scene: "forest", r3mi: "curious/think", vtgm: "neutral/idle",
-      text: {
-        de: "„2007“, sagt Petra versonnen. „Damals waren die Hinweise noch ehrlich und die Dosen noch groß.“ Sie klopft auf die Eiche wie auf eine alte Kollegin.",
-        en: "“2007,” Petra says wistfully. “Back then the hints were honest and the containers were big.” She pats the oak like an old colleague."
-      },
-      next: "pe2"
-    },
-    pe1c: {
-      route: "petra", who: "vtgm", scene: "forest", r3mi: "sad/slump", vtgm: "annoyed/crossed",
-      emote: { who: "r3mi", kind: "sweat" },
-      text: {
-        de: "Log geschrieben: TFTC. Vier Zeichen. Ich habe es archiviert. Emotional ebenfalls.",
-        en: "Log written: TFTC. Four characters. I have archived it. Emotionally as well."
-      },
-      next: "pe2"
-    },
-    pe2: {
-      route: "petra", who: "petra", scene: "forest", r3mi: "neutral/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Sie schraubt den Deckel auf und zieht ein aufgeweichtes Stück Papier heraus. „Und eine Regel habe ich: Ich logge nie mit Kugelschreiber. Nie. Kugelschreiber ist ein Verbrechen an nassem Papier.“",
-        en: "She unscrews the lid and pulls out a sodden scrap of paper. “And I have one rule: I never log in ballpoint. Never. Ballpoint is a crime against wet paper.”"
-      },
-      choices: [
-        { t: { de: "„Bleistift überlebt alles. Sogar Beziehungen.“", en: "“Pencil survives everything. Even relationships.”" }, to: "pe3", aff: 2, log: 2, fx: "hearts" },
-        { t: { de: "Zustimmend nicken und nichts sagen.", en: "Nod in agreement and say nothing." }, to: "pe3", aff: 1, log: 0 },
-        { t: { de: "„Ich logge eigentlich nur noch digital.“", en: "“I only really log digitally these days.”" }, to: "pe3", aff: -1, log: -1, ach: "digital" }
-      ]
-    },
-    pe3: {
-      route: "petra", who: "petra", scene: "forest", quiz: true,
-      r3mi: "curious/point", vtgm: "neutral/point",
-      text: {
-        de: "„Prüfungsfrage“, sagt Petra fröhlich. „Du findest diese Dose. Logbuch durchweicht, Deckel gerissen, Dose aber da. Was loggst du?“",
-        en: "“Assessment question,” Petra says cheerfully. “You find this container. Logbook soaked, lid cracked, but the container is there. What do you log?”"
-      },
-      choices: [
-        { t: { de: "„Found it“ — plus „Needs Maintenance“ für den Owner.", en: "“Found it” — plus a “Needs Maintenance” for the owner." }, to: "pe3a", aff: 3, log: 2, right: true, fx: "hearts" },
-        { t: { de: "„Needs Archived“. Ist doch kaputt.", en: "“Needs Archived”. It's broken, isn't it." }, to: "pe3b", aff: -1, log: -2 },
-        { t: { de: "Nur „Write Note“, um niemanden zu ärgern.", en: "Just a “Write Note”, so nobody gets upset." }, to: "pe3b", aff: 0, log: 0 },
-        { t: { de: "„DNF“ — das zählt so nicht.", en: "“DNF” — that doesn't really count." }, to: "pe3b", aff: 0, log: -1 }
-      ]
-    },
-    pe3a: {
-      route: "petra", who: "r3mi", scene: "forest", r3mi: "proud/hips", vtgm: "happy/idle",
-      emote: { who: "r3mi", kind: "sparkle" },
-      text: {
-        de: "„RICHTIG! Found it plus NM! Gefunden ist gefunden, und der Owner erfährt trotzdem, dass der Deckel hin ist. Ich notiere: sehr gutes Sozialverhalten.“",
-        en: "“CORRECT! Found it plus NM! A find is a find, and the owner still learns the lid is done for. I am recording: excellent social conduct.”"
-      },
-      next: "pe4"
-    },
-    pe3b: {
-      route: "petra", who: "vtgm", scene: "forest", r3mi: "sad/slump", vtgm: "annoyed/crossed",
-      emote: { who: "vtgm", kind: "anger" },
-      text: {
-        de: "Falsch. Ein Fund bleibt ein Fund. Der Owner braucht die Information, nicht die Bestrafung. Notiert.",
-        en: "Wrong. A find is still a find. The owner needs the information, not the punishment. Noted."
-      },
-      /* shown instead of `text` from the second visit on */
-      again: {
-        de: "Wieder falsch. Ich habe dafür jetzt einen Ordner. Der Ordner hat einen Reiter. Auf dem Reiter steht dein Name.",
-        en: "Wrong again. I have a folder for this now. The folder has a tab. The tab has your name on it."
-      },
-      next: "pe4"
-    },
-    pe4: {
-      route: "petra", who: "units", scene: "forest", weather: "muggle",
-      r3mi: "panic/panic", vtgm: "suspicious/point",
-      emote: { who: "r3mi", kind: "bang" },
-      text: {
-        de: "Ein Muggel mit Hund biegt um die Eiche. Der Hund hat euch schon gefunden. Der Muggel hat noch Hoffnung.",
-        en: "A Muggle with a dog comes round the oak. The dog has already found you. The Muggle still has hope."
-      },
-      choices: [
-        { t: { de: "Den Baum umarmen. Völlig normale Freizeitgestaltung.", en: "Hug the tree. A completely normal hobby." }, to: "pe5", aff: 2, log: 1, ach: "treehug" },
-        { t: { de: "Laut rufen: „Ich suche nur mein WLAN!“", en: "Shout: “I'm only looking for my Wi-Fi!”" }, to: "pe5", aff: 1, log: 0, ach: "wifi" },
-        { t: { de: "Petra vorschieben und „Pilze!“ rufen.", en: "Push Petra forward and yell “Mushrooms!”" }, to: "pe5", aff: -2, log: 0, ach: "mushrooms" }
-      ]
-    },
-    pe5: {
-      route: "petra", who: "petra", scene: "forest", weather: "rain", fx: "shake",
-      r3mi: "panic/panic", vtgm: "annoyed/idle",
-      text: {
-        de: "Es fängt an zu regnen. Natürlich. Petra durchsucht ihre Taschen und wird blass: „Mein Stift. Ich habe meinen Stift im Auto gelassen.“ Sie sieht dich an. Du hast vier Dinge dabei.",
-        en: "It starts to rain. Of course it does. Petra searches her pockets and goes pale: “My pen. I left my pen in the car.” She looks at you. You have four things on you."
-      },
-      quiz: true,
-      choices: [
-        { t: { de: "Den Bleistift.", en: "The pencil." }, to: "pe5a", aff: 3, log: 2, right: true, fx: "hearts" },
-        { t: { de: "Den Kugelschreiber.", en: "The ballpoint pen." }, to: "pe5b", aff: -2, log: -1 },
-        { t: { de: "Den Permanentmarker.", en: "The permanent marker." }, to: "pe5b", aff: 0, log: 0 },
-        { t: { de: "Das Handy — „diktier's mir einfach“.", en: "Your phone — “just dictate it to me”." }, to: "pe5b", aff: 0, log: -1 }
-      ]
-    },
-    pe5a: {
-      route: "petra", who: "petra", scene: "forest", weather: "rain",
-      r3mi: "happy/cheer", vtgm: "happy/idle",
-      emote: { who: "petra", kind: "heart" },
-      text: {
-        de: "Sie nimmt den Bleistift, ohne hinzusehen. „Du hast zugehört.“ — „Du hast es zwanzig Minuten lang gesagt.“ — „Die meisten hören trotzdem nicht zu.“ Der Regen wird kurz sehr unwichtig.",
-        en: "She takes the pencil without looking. “You listened.” “You said it for twenty minutes.” “Most people still don't listen.” The rain briefly becomes very unimportant."
-      },
-      next: "pe6"
-    },
-    pe5b: {
-      route: "petra", who: "vtgm", scene: "forest", weather: "rain",
-      r3mi: "sad/slump", vtgm: "suspicious/crossed",
-      text: {
-        de: "Sie hat dir ihre einzige Regel vor vier Minuten gesagt. Ich habe mitgeschrieben. Das gehört zu meinen Aufgaben.",
-        en: "She told you her one rule four minutes ago. I wrote it down. That is part of my function."
-      },
-      /* shown instead of `text` from the second visit on */
-      again: {
-        de: "Sie hat Bleistift gesagt. Sie sagt in jeder Prüfung Bleistift, seit diese Anlage steht. Sogar die Eiche weiß inzwischen, dass es Bleistift ist.",
-        en: "She said pencil. She has said pencil in every assessment since this facility was built. Even the oak knows it is pencil by now."
-      },
-      next: "pe6"
-    },
-    pe6: {
-      route: "petra", who: "petra", scene: "forest", weather: "rain",
-      r3mi: "neutral/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Das Logbuch liegt offen auf dem Stein und der Regen wird ernster.",
-        en: "The logbook is lying open on the rock and the rain is getting serious."
-      },
-      choices: [
-        { t: { de: "Die eigene Jacke drüber. Du bist ohnehin schon nass.", en: "Own jacket over it. You're soaked anyway." }, to: "pe7", aff: 2, log: 1, fx: "hearts" },
-        { t: { de: "Zip-Beutel. Ich habe immer einen Zip-Beutel.", en: "Zip bag. I always have a zip bag." }, to: "pe7", aff: 1, log: 2 },
-        { t: { de: "Zuklappen und hoffen.", en: "Close it and hope." }, to: "pe7", aff: 0, log: -1 }
-      ]
-    },
-    pe7: {
-      route: "petra", who: "petra", scene: "forest", weather: "rain", end: "petra",
-      r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Ihr steht unter der Eiche: zwei nasse Menschen und eine trockene Dose.",
-        en: "You stand under the oak: two soaked humans and one dry container."
-      }
-    },
-
-    /* ================= NANDO — PRÜFKÖRPER 02 ================= */
-    na1: {
-      route: "nando", who: "nando", scene: "city",
-      r3mi: "curious/point", vtgm: "neutral/idle",
-      text: {
-        de: "Nando hängt magnetisch hinter einem Verkehrsschild. „Hi. Ich bin im echten Leben kleiner als auf dem Profilbild.“ Er ist vier Zentimeter. „Ich hänge hier seit 2011. Und eine Bitte vorweg: Fass mich nicht an. Benutz den Spiegel.“",
-        en: "Nando is stuck magnetically behind a road sign. “Hi. I'm smaller in real life than in my profile picture.” He is four centimetres. “I've been here since 2011. And one request up front: don't grab me. Use the mirror.”"
-      },
-      choices: [
-        { t: { de: "Sofort den Inspektionsspiegel auspacken.", en: "Get the inspection mirror out straight away." }, to: "na1a", aff: 2, log: 2, fx: "hearts" },
-        { t: { de: "„Größe ist auch nur eine D/T-Wertung.“", en: "“Size is just another D/T rating.”" }, to: "na1b", aff: 2, log: 1 },
-        { t: { de: "Bolzenschneider zücken. Als Kompliment gemeint.", en: "Produce bolt cutters. Meant as a compliment." }, to: "na1c", aff: -2, log: -2, ach: "boltcutter" }
-      ]
-    },
-    na1a: {
-      route: "nando", who: "nando", scene: "city", r3mi: "happy/cheer", vtgm: "happy/idle",
-      emote: { who: "nando", kind: "sparkle" },
-      text: {
-        de: "„Ein Spiegel“, sagt Nando andächtig. „Kein Abtasten, kein Gezerre, keine beschädigte Halterung. Du bist der erste Mensch seit Mai, der mich nicht angefasst hat wie ein Kaugummi.“",
-        en: "“A mirror,” Nando says reverently. “No groping, no yanking, no damaged mount. You are the first person since May who has not handled me like chewing gum.”"
-      },
-      next: "na2"
-    },
-    na1b: {
-      route: "nando", who: "nando", scene: "city", r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Nando schweigt kurz. „Weißt du, wie oft ich das höre?“ — „Oft?“ — „Nie. Kein einziges Mal. Die Leute sagen ‚ach, DAS ist der Cache‘ und klingen dabei enttäuscht.“",
-        en: "Nando goes quiet. “Do you know how often I hear that?” “Often?” “Never. Not once. People say ‘oh, THAT'S the cache' in a distinctly disappointed voice.”"
-      },
-      next: "na2"
-    },
-    na1c: {
-      route: "nando", who: "vtgm", scene: "city", r3mi: "panic/panic", vtgm: "annoyed/crossed",
-      emote: { who: "vtgm", kind: "anger" },
-      text: {
-        de: "Werkzeug ist nur zulässig, wenn das Listing es erlaubt. Und man schneidet sein Date nicht auf. Das steht in keiner Richtlinie, weil niemand dachte, dass es nötig wäre.",
-        en: "Tools are only appropriate if the listing says so. And you do not cut open your date. That is in no guideline, because nobody thought it would be necessary."
-      },
-      next: "na2"
-    },
-    na2: {
-      route: "nando", who: "nando", scene: "city", r3mi: "neutral/idle", vtgm: "neutral/idle",
-      text: {
-        de: "„Das Schlimmste“, sagt Nando, „sind die Logs. ‚Schnell gefunden, TN.‘ Zwölf Jahre stehe ich hier und bekomme drei Buchstaben.“",
-        en: "“The worst part,” Nando says, “is the logs. ‘Quick find, TN.' Twelve years I've been here and I get three letters.”"
-      },
-      choices: [
-        { t: { de: "„Ich schreibe dir einen Log mit Absätzen.“", en: "“I'll write you a log with paragraphs.”" }, to: "na3", aff: 2, log: 2, fx: "hearts" },
-        { t: { de: "„Immerhin haben sie geloggt.“", en: "“At least they logged at all.”" }, to: "na3", aff: 0, log: 1 },
-        { t: { de: "„Ehrlich gesagt logge ich auch meistens TFTC.“", en: "“Honestly, I mostly log TFTC too.”" }, to: "na3", aff: -1, log: -1 }
-      ]
-    },
-    na3: {
-      route: "nando", who: "nando", scene: "city", quiz: true,
-      r3mi: "curious/point", vtgm: "neutral/point",
-      text: {
-        de: "„Prüfungsfrage. Ein Cache ist als D 1,5 / T 5 gelistet. Was heißt das?“",
-        en: "“Assessment question. A cache is listed as D 1.5 / T 5. What does that mean?”"
-      },
-      choices: [
-        { t: { de: "Leicht zu finden, aber das Gelände ist heftig.", en: "Easy to find, but the terrain is brutal." }, to: "na3a", aff: 3, log: 2, right: true, fx: "hearts" },
-        { t: { de: "Schwer zu finden, aber bequem zu erreichen.", en: "Hard to find, but easy to get to." }, to: "na3b", aff: -1, log: -2 },
-        { t: { de: "Kleine Dose, langer Fußweg.", en: "Small container, long walk." }, to: "na3b", aff: 0, log: -1 },
-        { t: { de: "1,5 Kilometer, fünf Stationen.", en: "1.5 kilometres, five stages." }, to: "na3b", aff: 0, log: -1 }
-      ]
-    },
-    na3a: {
-      route: "nando", who: "r3mi", scene: "city", r3mi: "proud/hips", vtgm: "happy/idle",
-      emote: { who: "r3mi", kind: "sparkle" },
-      text: {
-        de: "„RICHTIG! D ist Difficulty — das Finden. T ist Terrain — der Weg dahin. Bei T 5 brauchst du Kletterzeug oder ein Boot. Bei D 1,5 liegt sie praktisch auf dem Präsentierteller.“",
-        en: "“CORRECT! D is Difficulty — the finding. T is Terrain — getting there. At T 5 you need climbing gear or a boat. At D 1.5 it is practically served on a platter.”"
-      },
-      next: "na4"
-    },
-    na3b: {
-      route: "nando", who: "vtgm", scene: "city", r3mi: "sad/slump", vtgm: "annoyed/crossed",
-      text: {
-        de: "Falsch herum. D ist das Finden, T ist der Weg. Ich erwähne das nur, weil dich sonst irgendwann ein Baum überrascht.",
-        en: "The wrong way round. D is the finding, T is the getting there. I mention it only because otherwise a tree will surprise you one day."
-      },
-      /* shown instead of `text` from the second visit on */
-      again: {
-        de: "Difficulty. Terrain. Erst D, dann T. Das Alphabet ist schon länger in dieser Reihenfolge.",
-        en: "Difficulty. Terrain. D, then T. The alphabet has been in this order for some time."
-      },
-      next: "na4"
-    },
-    na4: {
-      route: "nando", who: "units", scene: "city", r3mi: "suspicious/think", vtgm: "suspicious/idle",
-      text: {
-        de: "Eine Gruppe Muggel stellt sich direkt vor die Dose und diskutiert seit zwölf Minuten über einen Parkschein.",
-        en: "A group of Muggles plants itself directly in front of the cache and has been discussing a parking ticket for twelve minutes."
-      },
-      choices: [
-        { t: { de: "Eine spontane Stadtführung improvisieren.", en: "Improvise a spontaneous walking tour." }, to: "na5", aff: 2, log: 2 },
-        { t: { de: "Ehrlich einen DNF loggen und Eis essen gehen.", en: "Log an honest DNF and go get ice cream." }, to: "na5", aff: 1, log: 2 },
-        { t: { de: "„SCHAUT MAL, EIN TRACKABLE!“ rufen und zugreifen.", en: "Shout “LOOK, A TRACKABLE!” and grab." }, to: "na5", aff: -1, log: -1 }
-      ]
-    },
-    na5: {
-      route: "nando", who: "nando", scene: "city", fx: "shake", quiz: true,
-      r3mi: "panic/panic", vtgm: "panic/idle",
-      emote: { who: "nando", kind: "sweat" },
-      text: {
-        de: "Nando rutscht ab und fällt durch ein Gullygitter auf einen Absatz, dreißig Zentimeter tief. Erreichbar. Gerade so. Vier Möglichkeiten.",
-        en: "Nando slips and drops through a drain grate onto a ledge, thirty centimetres down. Reachable. Just about. Four options."
-      },
-      choices: [
-        { t: { de: "Spiegel rein, Teleskop-Magnet dran, rausheben.", en: "Mirror in, telescopic magnet on him, lift him out." }, to: "na5a", aff: 3, log: 2, right: true, fx: "sparks" },
-        { t: { de: "Mit zwei Fingern hinterhergreifen.", en: "Reach in after him with two fingers." }, to: "na5b", aff: -2, log: -1 },
-        { t: { de: "Das Gitter anheben. Das ist bestimmt erlaubt.", en: "Lift the grate. That's surely allowed." }, to: "na5b", aff: -1, log: -2 },
-        { t: { de: "Kräftig rütteln, bis er von selbst rausfällt.", en: "Shake it hard until he falls out by himself." }, to: "na5b", aff: -2, log: -1 }
-      ]
-    },
-    na5a: {
-      route: "nando", who: "nando", scene: "city", r3mi: "happy/cheer", vtgm: "happy/idle",
-      emote: { who: "nando", kind: "heart" },
-      text: {
-        de: "Er landet in deiner Handfläche, ohne dass ein einziger Finger ihn berührt hat. „Du hast es dir gemerkt“, sagt er. „Das mit dem Spiegel. Vier Zentimeter Mensch, und du hast es dir gemerkt.“",
-        en: "He lands in your palm without a single finger having touched him. “You remembered,” he says. “The mirror thing. Four centimetres of person, and you remembered.”"
-      },
-      next: "na6"
-    },
-    na5b: {
-      route: "nando", who: "vtgm", scene: "city", r3mi: "sad/slump", vtgm: "suspicious/crossed",
-      text: {
-        de: "Er hat dich als Allererstes darum gebeten. Es war seine einzige Bitte. Ich führe darüber Buch, das ist buchstäblich meine Aufgabe.",
-        en: "He asked you that before anything else. It was his one request. I keep records of this. That is literally my function."
-      },
-      /* shown instead of `text` from the second visit on */
-      again: {
-        de: "Der Spiegel. Er wollte den Spiegel. Ich fange an, einen für dich mitzunehmen.",
-        en: "The mirror. He asked for the mirror. I am going to start carrying one for you."
-      },
-      next: "na6"
-    },
-    na6: {
-      route: "nando", who: "units", scene: "city", fx: "shake",
-      r3mi: "panic/panic", vtgm: "error404/idle",
-      text: {
-        de: "Ein Transporter parkt ein. Nando — magnetisch, klein, romantisch impulsiv — heftet sich an die Seitentür. Der Transporter fährt los.",
-        en: "A van pulls in. Nando — magnetic, tiny, romantically impulsive — attaches himself to the side door. The van drives away."
-      },
-      choices: [
-        { t: { de: "Hinterherrennen. Es sind nur 400 Meter. Und eine Ampel.", en: "Run after it. It's only 400 metres. And one traffic light." }, to: "na7", aff: 2, log: 1, fx: "sparks", ach: "chase" },
-        { t: { de: "Das Kennzeichen notieren und dem Owner schreiben.", en: "Note the plate and message the owner." }, to: "na7", aff: 1, log: 2 },
-        { t: { de: "Ein Foto machen und „Cache is missing?“ loggen.", en: "Take a photo and log “Cache is missing?”" }, to: "na7", aff: -2, log: -2, ach: "missing" }
-      ]
-    },
-    na7: {
-      route: "nando", who: "nando", scene: "city", end: "nando",
-      r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Der Transporter hält an der Ampel. Nando fällt ab und landet in deiner Handfläche.",
-        en: "The van stops at a red light. Nando drops off and lands in your palm."
-      }
-    },
-
-    /* ================= MYSTI — PRÜFKÖRPER 03 ================= */
-    my1: {
-      route: "mysti", who: "mysti", scene: "ruins",
-      r3mi: "curious/think", vtgm: "neutral/idle",
-      text: {
-        de: "Mysti wartet an der Ruine mit 47 offenen Tabs. „Bevor wir essen gehen: eine Kleinigkeit.“ Sie hält ein Schild hoch. Darauf steht: YBIR.",
-        en: "Mysti waits at the ruin with 47 tabs open. “Before dinner: one small thing.” She holds up a sign. It reads: YBIR."
-      },
-      choices: [
-        { t: { de: "„LOVE.“ ROT13. Es ist immer ROT13.", en: "“LOVE.” ROT13. It is always ROT13." }, to: "my1a", aff: 3, log: 2, right: true, fx: "hearts" },
-        { t: { de: "„Ist das Walisisch?“", en: "“Is that Welsh?”" }, to: "my1b", aff: 0, log: 0, ach: "welsh" },
-        { t: { de: "„Ich gebe auf. Gib mir den Hint.“", en: "“I give up. Give me the hint.”" }, to: "my1c", aff: 1, log: 0, ach: "ebg13" }
+    /* ---------------- Opening: one line, two signatures ---------------- */
+    "o.print": {
+      room: "archive", music: "archive", chapter: 0,
+      lines: [
+        L("anlage", "Archiv Sektor 7C. Vorgang 7C-0001 wird wieder aufgenommen.",
+          "Archive, Sector 7C. Reopening case 7C-0001.", { cue: "printer", view: { printing: 1 } }),
+        L("anlage", "Gegenstand: ein Wartungsprotokoll. Im Feld »Verantwortliche Einheit« stehen zwei Unterschriften.",
+          "Subject: one maintenance log. The field 'Responsible unit' holds two signatures.", { view: { paper: 1, printing: 0 }, cue: "paper" }),
+        L("anlage", "Das Feld ist für eine Unterschrift ausgelegt. Bitte entfernen Sie die überflüssige Unterschrift.",
+          "The field is rated for one signature. Please remove the redundant signature."),
+        L("r3mi", "Ach so. Dann nimm meine.", "Oh, right. Then take mine.",
+          { pose: { r3mi: "happy/present" } }),
+        L("vtgm", "Nimm meine.", "Take mine.", { pose: { vtgm: "neutral/point" } }),
+        L("anlage", "Der Vorgang hat jetzt keine verantwortliche Einheit.",
+          "The case now has no responsible unit.", { view: { resp: 0 }, cue: "relay" }),
+        L("vtgm", "Das ging schnell.", "That was quick.", { pose: { vtgm: "suspicious/crossed", r3mi: "panic/panic" } }),
+        L("anlage", "Archivar. Bitte entscheiden Sie.", "Archivist. Please decide.",
+          { view: { resp: 2 }, pose: { r3mi: "curious/think", vtgm: "curious/idle" } })
       ],
-      quiz: true
-    },
-    my1a: {
-      route: "mysti", who: "mysti", scene: "ruins", r3mi: "proud/cheer", vtgm: "happy/idle",
-      emote: { who: "mysti", kind: "heart" },
-      text: {
-        de: "Mysti wird rot. Genau ein Pixel. „Das kriegt niemand beim ersten Mal.“ — „Ich hatte einen guten Lehrer.“ — „Wen?“ — „Deinen Cache. Das Blaue Wunder. Ich habe zweieinhalb Jahre gebraucht.“",
-        en: "Mysti blushes. Exactly one pixel. “Nobody gets that first try.” “I had a good teacher.” “Who?” “Your cache. Das Blaue Wunder. It took me two and a half years.”"
-      },
-      next: "my2"
-    },
-    my1b: {
-      route: "mysti", who: "mysti", scene: "ruins", r3mi: "suspicious/idle", vtgm: "annoyed/idle",
-      text: {
-        de: "„Walisisch“, sagt Mysti langsam, „wäre ein interessanter Ansatz gewesen. Ich behalte das im Kopf. Für später. Für ein anderes Rätsel. Für dich nicht.“",
-        en: "“Welsh,” Mysti says slowly, “would have been an interesting approach. I'll keep it in mind. For later. For another puzzle. Not for you.”"
-      },
-      next: "my2"
-    },
-    my1c: {
-      route: "mysti", who: "mysti", scene: "ruins", r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Sie gibt dir den Hint. Der Hint ist ebenfalls ROT13. Der Hint lautet: EBG13.",
-        en: "She gives you the hint. The hint is also ROT13. The hint reads: EBG13."
-      },
-      next: "my2"
-    },
-    my2: {
-      route: "mysti", who: "mysti", scene: "ruins", r3mi: "neutral/idle", vtgm: "neutral/idle",
-      text: {
-        de: "„Mein eigener Cache ist übrigens Das Blaue Wunder“, sagt sie. „Zweieinhalb Jahre habe ich an meinem eigenen Rätsel gesessen, weil ich vergessen hatte, wie ich es verschlüsselt hatte. Ein Rätsel ohne Checksumme ist eine Grausamkeit.“",
-        en: "“My own cache is Das Blaue Wunder, by the way,” she says. “I sat on my own puzzle for two and a half years because I'd forgotten how I encrypted it. A puzzle without a checksum is an act of cruelty.”"
-      },
-      choices: [
-        { t: { de: "„Deshalb baust du immer eine Quersumme ein.“", en: "“Which is why you always build in a cross-sum.”" }, to: "my3", aff: 2, log: 2, fx: "hearts" },
-        { t: { de: "„Zweieinhalb Jahre sind auch eine Beziehung.“", en: "“Two and a half years is a relationship too.”" }, to: "my3", aff: 2, log: 0 },
-        { t: { de: "„Klingt nach einem Designfehler.“", en: "“Sounds like a design flaw.”" }, to: "my3", aff: -1, log: 0 }
-      ]
-    },
-    my3: {
-      route: "mysti", who: "mysti", scene: "ruins", quiz: true,
-      r3mi: "curious/point", vtgm: "neutral/point",
-      text: {
-        de: "„Prüfungsfrage. Du löst ein Mystery. Das Final liegt 3,5 Kilometer von den Listing-Koordinaten entfernt. Was machst du?“",
-        en: "“Assessment question. You solve a mystery cache. The final is 3.5 kilometres from the posted coordinates. What do you do?”"
-      },
-      choices: [
-        { t: { de: "Owner anschreiben — das ist außerhalb der Zwei-Meilen-Richtlinie.", en: "Message the owner — that's outside the two-mile guideline." }, to: "my3a", aff: 3, log: 2, right: true, fx: "hearts" },
-        { t: { de: "Nachrechnen. 3,5 km sind doch erlaubt.", en: "Do the maths again. 3.5 km is allowed, surely." }, to: "my3b", aff: 0, log: -1 },
-        { t: { de: "Hingehen, loggen, nichts sagen.", en: "Go there, log it, say nothing." }, to: "my3b", aff: 0, log: -1 },
-        { t: { de: "Sofort ein „Needs Archived“ setzen.", en: "File a “Needs Archived” immediately." }, to: "my3b", aff: -2, log: -2 }
-      ]
-    },
-    my3a: {
-      route: "mysti", who: "r3mi", scene: "ruins", r3mi: "proud/hips", vtgm: "happy/idle",
-      emote: { who: "r3mi", kind: "sparkle" },
-      text: {
-        de: "„RICHTIG! Zwei Meilen sind ungefähr 3,2 Kilometer. 3,5 sind zu weit — also hast du dich entweder verrechnet oder das Listing hat ein Problem. Beides klärt man freundlich, nicht mit einem NA.“",
-        en: "“CORRECT! Two miles is about 3.2 kilometres. 3.5 is too far — so either you miscalculated or the listing has a problem. Both get sorted out politely, not with an NA.”"
-      },
-      next: "my4"
-    },
-    my3b: {
-      route: "mysti", who: "vtgm", scene: "ruins", r3mi: "sad/slump", vtgm: "annoyed/crossed",
-      text: {
-        de: "Zwei Meilen sind 3,2 Kilometer. Deine Lösung liegt außerhalb. Das ist fast immer ein Rechenfehler, und fast nie die Schuld des Owners.",
-        en: "Two miles is 3.2 kilometres. Your solution falls outside it. That is nearly always an arithmetic error, and nearly never the owner's fault."
-      },
-      /* shown instead of `text` from the second visit on */
-      again: {
-        de: "Zwei Meilen. 3,2 Kilometer. Ich habe es R-3MI aufs Gehäuse geschrieben. Sie freut sich darüber, was nicht der Sinn war.",
-        en: "Two miles. 3.2 kilometres. I have written it on R-3MI's casing. She is delighted about it, which was not the point."
-      },
-      next: "my4"
-    },
-    my4: {
-      route: "mysti", who: "mysti", scene: "ruins", r3mi: "neutral/idle", vtgm: "neutral/idle",
-      text: {
-        de: "„Gut“, sagt Mysti. „Dann rechnen wir jetzt gemeinsam. Ich habe hier vierzehn Zahlen, einen Mondkalender und ein sehr schlechtes Gefühl.“",
-        en: "“Good,” Mysti says. “Then we do the arithmetic together. I have fourteen numbers here, a lunar calendar and a very bad feeling.”"
-      },
-      choices: [
-        { t: { de: "Ein Spreadsheet öffnen. Das ist meine Liebessprache.", en: "Open a spreadsheet. That is my love language." }, to: "my5", aff: 2, log: 2, fx: "sparks" },
-        { t: { de: "In jedes Feld „42“ schreiben und hoffen.", en: "Put “42” in every field and hope." }, to: "my5", aff: 1, log: 0, ach: "fortytwo" },
-        { t: { de: "Im Listing nach einem versehentlichen Spoiler suchen.", en: "Scan the listing for an accidental spoiler." }, to: "my5", aff: -1, log: 1 }
-      ]
-    },
-    my5: {
-      route: "mysti", who: "mysti", scene: "ruins", quiz: true,
-      r3mi: "curious/think", vtgm: "suspicious/idle",
-      text: {
-        de: "Sie legt den Stift hin. „Letzte Frage, und die ist persönlich. Wie lange habe ich an meinem eigenen Rätsel gesessen?“",
-        en: "She puts the pen down. “Last question, and this one's personal. How long did I sit on my own puzzle?”"
-      },
-      choices: [
-        { t: { de: "„Zweieinhalb Jahre.“", en: "“Two and a half years.”" }, to: "my5a", aff: 3, log: 2, right: true, fx: "hearts" },
-        { t: { de: "„Ein halbes Jahr.“", en: "“Six months.”" }, to: "my5b", aff: -1, log: 0 },
-        { t: { de: "„Einen Abend.“", en: "“One evening.”" }, to: "my5b", aff: -1, log: 0 },
-        { t: { de: "„Du hast es nie gelöst.“", en: "“You never solved it.”" }, to: "my5b", aff: -2, log: 0 }
-      ]
-    },
-    my5a: {
-      route: "mysti", who: "mysti", scene: "ruins", r3mi: "happy/cheer", vtgm: "happy/idle",
-      emote: { who: "mysti", kind: "sparkle" },
-      text: {
-        de: "„Zweieinhalb Jahre“, wiederholt sie. „Ich sage das jedem. Niemand merkt es sich. Es ist mein Test, und du bist der erste Mensch, der ihn bestanden hat, ohne zu wissen, dass er einer war.“",
-        en: "“Two and a half years,” she repeats. “I tell everyone. Nobody remembers. It is my test, and you are the first person to pass it without knowing it was one.”"
-      },
-      next: "my6"
-    },
-    my5b: {
-      route: "mysti", who: "vtgm", scene: "ruins", r3mi: "sad/slump", vtgm: "suspicious/crossed",
-      text: {
-        de: "Sie hat es zweimal gesagt. Einmal beiläufig, einmal deutlich. Das war der Test. Sie stellt ihn immer, und fast niemand merkt, dass er läuft.",
-        en: "She said it twice. Once in passing, once plainly. That was the test. She always runs it, and almost nobody notices it is running."
-      },
-      /* shown instead of `text` from the second visit on */
-      again: {
-        de: "Zweieinhalb Jahre. Sie sagt es jedes Mal. Es ist das einzige Rätsel dieser Anlage, das dir die Antwort gibt, bevor es die Frage stellt.",
-        en: "Two and a half years. She says it every time. It is the only puzzle in this facility that gives you the answer before it asks the question."
-      },
-      next: "my6"
-    },
-    my6: {
-      route: "mysti", who: "units", scene: "ruins", fx: "thorns",
-      r3mi: "panic/panic", vtgm: "annoyed/idle",
-      text: {
-        de: "73 Rechenschritte später zeigt das Final mitten in einen Brombeerbusch. Es zeigt IMMER in einen Brombeerbusch.",
-        en: "Seventy-three calculations later, the final points into the middle of a blackberry bush. It ALWAYS points into a blackberry bush."
-      },
-      choices: [
-        { t: { de: "Gemeinsam rein. Liebe ist temporär, Dornen sind für immer.", en: "In together. Love is temporary, thorns are forever." }, to: "my7", aff: 2, log: 1, fx: "thorns" },
-        { t: { de: "Erst ein Plausibilitäts-Check. Dann rein.", en: "Sanity-check the numbers first. Then in." }, to: "my7", aff: 2, log: 2 },
-        { t: { de: "Dem Owner schreiben: „Brauche Hint. Und Pflaster.“", en: "Message the owner: “Need a hint. And a plaster.”" }, to: "my7", aff: 1, log: 1 }
-      ]
-    },
-    my7: {
-      route: "mysti", who: "mysti", scene: "ruins", end: "mysti",
-      r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "Ihr sitzt zerkratzt auf einem Mauerrest und seid sehr zufrieden mit euch.",
-        en: "You sit on a piece of ruined wall, thoroughly scratched, and very pleased with yourselves."
+      then: {
+        choice: "sig",
+        prompt: T("Eine Unterschrift muss weg. Oder?", "One signature has to go. Or does it?"),
+        options: [
+          { id: "r3mi", label: T("R-3MIs Unterschrift behalten", "Keep R-3MI's signature"),
+            sub: T("V-TGMs wird wegradiert.", "V-TGM's gets erased."), next: "o.keepR" },
+          { id: "vtgm", label: T("V-TGMs Unterschrift behalten", "Keep V-TGM's signature"),
+            sub: T("R-3MIs wird wegradiert.", "R-3MI's gets erased."), next: "o.keepV" },
+          { id: "fold", label: T("Den Rand umfalten", "Fold the margin over"),
+            sub: T("Keine wird wegradiert. Formal korrekt.", "Nobody gets erased. Technically correct."), next: "o.fold" }
+        ]
       }
     },
 
-    /* ================= FINALE ================= */
-    fin1: {
-      who: "system", scene: "finale", fx: "glitch",
-      r3mi: "happy/present", vtgm: "neutral/idle",
-      text: {
-        de: "SEKTOR 7C — ALLE DREI PRÜFUNGEN BESTANDEN. EMOTIONALE VERTRÄGLICHKEIT: NACHGEWIESEN. ZERTIFIZIERUNG ERTEILT. DIE ABTEILUNG DARF WIEDER AUSGESCHALTET WERDEN.",
-        en: "SECTOR 7C — ALL THREE ASSESSMENTS PASSED. EMOTIONAL COMPATIBILITY: DEMONSTRATED. CERTIFICATION GRANTED. THE DEPARTMENT MAY NOW BE SWITCHED OFF AGAIN."
-      },
-      next: "fin2"
+    "o.keepR": {
+      room: "archive", music: "archive", chapter: 0, view: { paper: 1, resp: 1 },
+      lines: [
+        L("note", "[Der Radiergummi arbeitet. V-TGMs Unterschrift verschwindet Strich für Strich.]",
+          "[The eraser goes to work. V-TGM's signature disappears stroke by stroke.]", { cue: "erase" }),
+        L("anlage", "Unterschrift V-TGM entfernt. Verantwortliche Einheiten: eine. Vorbildlich.",
+          "Signature V-TGM removed. Responsible units: one. Exemplary."),
+        L("vtgm", "Super. Ich stell mich dann hier hin. Wegradiert.",
+          "Great. I'll just stand over here. Erased.", { pose: { vtgm: "annoyed/crossed", r3mi: "sad/idle" } }),
+        L("r3mi", "Moment. Da ist noch was.", "Wait. Something's left.", { pose: { r3mi: "curious/point" } }),
+        L("note", "[Unter den Radierkrümeln bleibt ein roter Abdruck zurück. Im Kästchen »Zeuge«.]",
+          "[Under the eraser crumbs, a red imprint remains. In the box marked 'Witness'.]", { view: { witness: 1 }, cue: "stamp" }),
+        L("anlage", "Die Einheit V-TGM wird als Zeugin geführt. Zeugen sind nicht verantwortlich. Zeugen sind anwesend.",
+          "Unit V-TGM is listed as witness. Witnesses are not responsible. Witnesses are present."),
+        L("vtgm", "Anwesend. Ich hab den Eimer gehalten.", "Present. I was holding the bucket.",
+          { pose: { vtgm: "neutral/hips" } }),
+        L("r3mi", "Sie hat den Eimer sehr gut gehalten. Fürs Protokoll.",
+          "She held the bucket very well. For the record.", { pose: { r3mi: "happy/present" } })
+      ],
+      then: { goto: "o.review" }
     },
-    fin2: {
-      who: "r3mi", scene: "finale", fx: "hearts", r3mi: "proud/cheer", vtgm: "happy/idle",
-      emote: { who: "r3mi", kind: "heart" },
-      text: {
-        de: "„Du hast alle drei gedatet, und alle drei mögen dich immer noch. Das ist statistisch bemerkenswert und emotional außerordentlich kompliziert!“",
-        en: "“You dated all three, and all three still like you. That is statistically remarkable and emotionally extremely complicated!”"
-      },
-      next: "fin3"
-    },
-    fin3: {
-      who: "vtgm", scene: "finale", fx: "sparks", r3mi: "happy/idle", vtgm: "happy/highfive",
-      emote: { who: "vtgm", kind: "sparkle" },
-      text: {
-        de: "Ich habe es geloggt. Als „Found it“. Zum ersten Mal, seit die Anlage ausgegangen ist.",
-        en: "I have logged it. As a Found it. For the first time since the facility went dark."
-      },
-      next: "fin4"
-    },
-    fin4: {
-      who: "r3mi", scene: "finale", r3mi: "curious/point", vtgm: "annoyed/crossed",
-      text: {
-        de: "„Sie hat zwei Minuten gebraucht, um das zu formulieren. Ich habe mitgezählt. Das war rührend.“",
-        en: "“It took her two minutes to phrase that. I counted. It was moving.”"
-      },
-      next: "fin5"
-    },
-    fin5: {
-      who: "petra", scene: "finale", r3mi: "happy/idle", vtgm: "neutral/idle",
-      text: {
-        de: "„Da draußen liegt eine echte Dose“, sagt Petra. „Nimm einen Stift mit.“ — „Bleistift“, sagen alle drei gleichzeitig.",
-        en: "“There's a real container out there,” Petra says. “Bring a pen.” “Pencil,” all three say at once."
-      },
-      next: "reveal"
-    },
-    reveal: { reveal: true, scene: "finale", who: "units" }
-  };
 
-  /* ------------------------------------------------------------------
-   * Scoring.
-   *
-   * Six scored beats per assessment. Two of them have exactly one
-   * correct answer: a geocaching-knowledge check, and a memory check on
-   * something the subject said several beats earlier. A perfect run
-   * scores 14 affection and 12 log quality, so the thresholds below
-   * forgive roughly one bad answer and nothing more.
-   * ------------------------------------------------------------------ */
-  const GOLD = { aff: 11, log: 9 };
-  const SILVER = { aff: 6, log: 0 };
-  const ROUTE_MAX = { aff: 15, log: 12 };
+    "o.keepV": {
+      room: "archive", music: "archive", chapter: 0, view: { paper: 1, resp: 1 },
+      lines: [
+        L("note", "[Der Radiergummi arbeitet. R-3MIs Unterschrift verschwindet. Sie hatte sehr viele Schnörkel.]",
+          "[The eraser goes to work. R-3MI's signature disappears. It had a lot of flourishes.]", { cue: "erase" }),
+        L("anlage", "Unterschrift R-3MI entfernt. Verantwortliche Einheiten: eine. Vorbildlich.",
+          "Signature R-3MI removed. Responsible units: one. Exemplary."),
+        L("r3mi", "Kein Problem. Wirklich. Ich war ja nur … da. Mit dem Werkzeug.",
+          "No problem. Really. I was only … there. With the tools.", { pose: { r3mi: "sad/slump", vtgm: "curious/idle" } }),
+        L("vtgm", "Schau mal. Unten in der Ecke.", "Look. Bottom corner.", { pose: { vtgm: "neutral/point" } }),
+        L("note", "[Ein grüner Abdruck hat überlebt. Im Kästchen »Zeuge«.]",
+          "[A green imprint survived. In the box marked 'Witness'.]", { view: { witness: 1 }, cue: "stamp" }),
+        L("anlage", "Die Einheit R-3MI wird als Zeuge geführt. Zeugen sind nicht verantwortlich. Zeugen sind anwesend.",
+          "Unit R-3MI is listed as witness. Witnesses are not responsible. Witnesses are present."),
+        L("r3mi", "Zeuge! Ich hab noch nie etwas bezeugt. Muss ich dafür was unterschreiben?",
+          "A witness! I've never witnessed anything. Do I have to sign something for that?", { pose: { r3mi: "proud/cheer" } }),
+        L("vtgm", "Bitte nicht.", "Please don't.", { pose: { vtgm: "annoyed/crossed" } })
+      ],
+      then: { goto: "o.review" }
+    },
 
-  const rankTexts = {
-    petra: {
-      gold: {
-        de: "Petra reißt die letzte Seite aus ihrem allerersten Logbuch — dem von 2007, dem mit dem Wasserschaden — und drückt sie dir in die Hand. Vier Ziffern. „Nicht verlieren. Ich habe kein Backup, ich habe ein Logbuch.“",
-        en: "Petra tears the last page from her very first logbook — the 2007 one, the one with the water damage — and presses it into your hand. Four digits. “Don't lose it. I don't have a backup, I have a logbook.”"
-      },
-      silver: {
-        de: "Petra lächelt freundlich und wasserdicht. „Netter Nachmittag.“ Sie behält die Seite. Du kennst diesen Tonfall: Das war ein Write Note, kein Found it.",
-        en: "Petra smiles, warmly and waterproofly. “Nice afternoon.” She keeps the page. You know that tone: that was a Write Note, not a Found It."
-      },
-      bronze: {
-        de: "Petra verschließt den Petling sehr sorgfältig, sehr endgültig. „Danke fürs Vorbeischauen.“ Der Deckel sitzt. Bei euch beiden.",
-        en: "Petra seals the petling very carefully and very finally. “Thanks for dropping by.” The lid is tight. So is everything else."
+    "o.fold": {
+      room: "archive", music: "archive", chapter: 0, view: { paper: 1, resp: 0 },
+      lines: [
+        L("note", "[Du faltest den Rand nach hinten. Beide Unterschriften verschwinden unter dem Knick.]",
+          "[You fold the margin back. Both signatures vanish under the crease.]", { cue: "fold", view: { fold: 1 } }),
+        L("anlage", "Im Feld ist keine Unterschrift mehr sichtbar. Das ist formal korrekt. Ich bin beeindruckt. Das wird nicht protokolliert.",
+          "No signature is visible in the field. This is formally correct. I am impressed. This will not be logged."),
+        L("r3mi", "Auf der Rückseite ist was. Ein alter Stempel. Ein Kreis.",
+          "There's something on the back. An old stamp. A circle.", { view: { oldStamp: 1 }, pose: { r3mi: "curious/point" } }),
+        L("vtgm", "Der ist älter als wir beide. Jemand hatte genau dieses Problem schon mal.",
+          "That's older than both of us. Somebody had this exact problem before.", { pose: { vtgm: "curious/think" } }),
+        L("anlage", "Der Stempel ist in der Datenbank nicht verzeichnet. Er existiert daher nicht.",
+          "The stamp is not listed in the database. It therefore does not exist."),
+        L("r3mi", "Ich kann ihn aber sehen.", "But I can see it."),
+        L("anlage", "Das ist Ihre Angelegenheit.", "That is your business.", { pose: { r3mi: "neutral/idle", vtgm: "happy/idle" } })
+      ],
+      then: { goto: "o.review" }
+    },
+
+    "o.review": {
+      room: "archive", music: "archive", chapter: 0, view: { paper: 0 },
+      lines: [
+        L("anlage", "Zur Klärung der Verantwortung werden drei Aufzeichnungen geprüft.",
+          "To settle responsibility, three recordings will be reviewed."),
+        L("vtgm", "Drei? Es war ein Rohr.", "Three? It was one pipe.", { pose: { vtgm: "suspicious/hips" } }),
+        L("anlage", "Aufzeichnung 1. Bitte werden Sie nicht nass.",
+          "Recording 1. Please do not get wet.", { pose: { r3mi: "neutral/idle", vtgm: "neutral/idle" } })
+      ],
+      then: { goto: "m1.photo" }
+    },
+
+    /* ---------------- Recording 1: The First Shared Log ---------------- */
+    "m1.photo": {
+      room: "leak", music: "rain", chapter: 1, view: { card: 1 },
+      lines: [
+        L("note", "Aufzeichnung 1 · »Der erste gemeinsame Log«", "Recording 1 · 'The First Shared Log'", { cue: "card" }),
+        L("anlage", "Zustand der Aufzeichnung: wasserbeschädigt. Erhalten ist ein Foto.",
+          "Condition of the recording: water-damaged. One photograph survives.", { view: { card: 0 } }),
+        L("anlage", "Laut Datenbank hat eine Einheit ein Rohrleck repariert. Die andere Einheit war »anwesend«.",
+          "According to the database, one unit repaired a pipe leak. The other unit was 'present'."),
+        L("vtgm", "Wir sind beide auf dem Foto. Im Regen. Neben einer völlig trockenen Stelle.",
+          "We're both in the photo. In the rain. Next to a perfectly dry spot.", { pose: { vtgm: "curious/point" } }),
+        L("r3mi", "Wir standen nicht im Trockenen. Warum standen wir nicht im Trockenen?",
+          "We weren't standing in the dry. Why weren't we standing in the dry?", { pose: { r3mi: "curious/think" } }),
+        L("anlage", "Bitte untersuchen Sie das Foto.", "Please examine the photograph.")
+      ],
+      then: { interaction: "inspect", next: "m1.camera" }
+    },
+
+    "m1.camera": {
+      room: "leak", music: "rain", chapter: 1, view: { camera: 1 },
+      lines: [
+        L("anlage", "Zwei Kameras haben den Vorfall aufgezeichnet. Beide Speicher sind beschädigt.",
+          "Two cameras recorded the incident. Both memories are damaged.", { cue: "relay" }),
+        L("anlage", "Die Wiederherstellung dauert. Welche Kamera zuerst?",
+          "Restoration takes time. Which camera first?")
+      ],
+      then: { interaction: "camera", next: "m1.filed" }
+    },
+
+    "m1.filed": {
+      room: "archive", music: "archive", chapter: 1, view: { paper: 0 },
+      lines: [
+        L("r3mi", "Jetzt versteh ich den trockenen Fleck. Da lag meine Anleitung. Und da war ihre Ladebuchse.",
+          "Now I get the dry spot. That's where my instructions were. And her charging port.", { if: { first: "his" }, pose: { r3mi: "curious/think" } }),
+        L("r3mi", "Wir standen beide im Regen. Damit die Sachen vom anderen es nicht mussten.",
+          "We both stood in the rain. So the other one's things didn't have to.", { if: { first: "his" }, pose: { r3mi: "happy/idle" } }),
+        L("vtgm", "Das ist also der trockene Fleck. Seine Anleitung, meine Ladebuchse. Keiner von uns stand drin.",
+          "So that's the dry spot. His instructions, my charging port. Neither of us stood in it.", { if: { first: "hers" }, pose: { vtgm: "curious/think" } }),
+        L("vtgm", "Wir standen beide im Regen, damit die Sachen vom anderen es nicht mussten.",
+          "We both stood in the rain so the other one's stuff didn't have to.", { if: { first: "hers" }, pose: { vtgm: "happy/idle" } }),
+        L("note", "Die Reparatur dauerte vier Minuten. Die Einigung darüber, wem die Ehre gebührt, dauerte erheblich länger.",
+          "The repair took four minutes. Agreeing on who deserved credit took considerably longer."),
+        L("anlage", "Aufzeichnung 1 abgelegt.", "Recording 1 filed.", { set: { record: 1 }, cue: "file" }),
+        L("note", "[Am Postausgang blinkt ein kleines Lämpchen.]", "[A small lamp blinks on the outgoing-mail tray.]",
+          { view: { tray: "blink" }, cue: "relay" }),
+        L("vtgm", "Für wen ist das?", "Who's that for?", { pose: { vtgm: "suspicious/point" } }),
+        L("anlage", "Diese Information ist nicht vorgesehen.", "That information is not provided for."),
+        L("anlage", "Aufzeichnung 2.", "Recording 2.", { pose: { vtgm: "neutral/idle", r3mi: "neutral/idle" } })
+      ],
+      then: { goto: "m2.intro" }
+    },
+
+    /* ---------------- Recording 2: Please Wait ---------------- */
+    "m2.intro": {
+      room: "charge", music: "wait", chapter: 2, view: { card: 2, moment: 0, mode: "trace" },
+      lines: [
+        L("note", "Aufzeichnung 2 · »Bitte warten«", "Recording 2 · 'Please Wait'", { cue: "card" }),
+        L("anlage", "Raum 7C-14. Ladestation für zwei Einheiten. Funktionierende Steckdosen: eine.",
+          "Room 7C-14. Charging station for two units. Working outlets: one.", { view: { card: 0 } }),
+        L("anlage", "Laut Protokoll blieben beide Einheiten die ganze Nacht voll einsatzbereit. Beleg: diese Grafik.",
+          "According to the log, both units remained fully operational all night. Evidence: this graph."),
+        L("r3mi", "Eine sehr ordentliche Grafik.", "A very tidy graph.", { pose: { r3mi: "happy/idle" } }),
+        L("vtgm", "Verdächtig ordentlich. An dieser Nacht war nichts ordentlich.",
+          "Suspiciously tidy. Nothing about that night was tidy.", { pose: { vtgm: "suspicious/crossed" } }),
+        L("anlage", "Bitte spielen Sie die Aufzeichnung ab.", "Please play back the recording.",
+          { pose: { vtgm: "neutral/idle", r3mi: "neutral/idle" } })
+      ],
+      then: { interaction: "playback", next: "m2.annotate" }
+    },
+
+    "m2.annotate": {
+      room: "charge", music: "wait", chapter: 2, view: { moment: 2, mode: "room" },
+      lines: [
+        L("anlage", "Bitte annotieren Sie den Vorfall. Die Annotation wird Teil der Akte.",
+          "Please annotate the incident. The annotation becomes part of the file.")
+      ],
+      then: {
+        choice: "note",
+        prompt: T("Wie steht es in der Akte?", "How does it go in the file?"),
+        options: [
+          { id: "shift", label: T("Schichtwechsel", "Shift change"),
+            sub: T("Ganz offiziell abgewechselt.", "Officially taking turns."), next: "m2.shift" },
+          { id: "chair", label: T("Defekter Stuhlsensor", "Defective chair sensor"),
+            sub: T("Der Stuhl ist schuld.", "Blame the chair."), next: "m2.chair" },
+          { id: "picnic", label: T("Unerlaubtes Picknick", "Unauthorized picnic"),
+            sub: T("Ohne Essen. Trotzdem.", "No food. Still."), next: "m2.picnic" }
+        ]
       }
     },
-    nando: {
-      gold: {
-        de: "„Das war meine erste Reise als Trackable“, sagt Nando und rollt sich auf. Innen, in winziger Schrift, stehen drei Ziffern. „Stehen da seit 2011. Du bist der Erste, der weit genug gelesen hat.“",
-        en: "“That was my first trip as a trackable,” Nando says, and unrolls. Inside, in tiny writing, are three digits. “They've been in there since 2011. You're the first person who read that far.”"
-      },
-      silver: {
-        de: "Nando klettert wieder hinter sein Schild. „War nett. Wirklich.“ Er ist sehr klein und sehr höflich, und beides fühlt sich gerade wie eine Antwort an.",
-        en: "Nando climbs back behind his sign. “That was nice. Really.” He is very small and very polite, and right now both feel like an answer."
-      },
-      bronze: {
-        de: "Nando ist weg. Nicht dramatisch — einfach weg, so wie Nanos das tun. Irgendwo klebt er an etwas Metallischem und bereut nichts.",
-        en: "Nando is gone. Not dramatically — just gone, the way nanos are. Somewhere he is stuck to something metal, regretting nothing."
+
+    "m2.shift": {
+      room: "charge", music: "wait", chapter: 2, view: { moment: 2, mode: "room" },
+      lines: [
+        L("note", "[An der Wand erscheint eine Stempeluhr. Sie hat schon auf dich gewartet.]",
+          "[A time clock appears on the wall. It has been expecting you.]", { view: { clock: 1 }, cue: "stamp" }),
+        L("anlage", "Schichtwechsel eingetragen. Ein Schichtplan wird erstellt. Rückwirkend.",
+          "Shift change entered. A shift schedule is being created. Retroactively."),
+        L("r3mi", "Ein Schichtplan! Mit Farben?", "A shift schedule! With colours?", { pose: { r3mi: "proud/cheer" } }),
+        L("anlage", "Mit einer Farbe.", "With one colour.", { pose: { r3mi: "neutral/idle" } }),
+        L("vtgm", "Wir haben also nach Plan getauscht. Wir wussten nur nicht, dass es einen gab.",
+          "So we swapped chairs on schedule. We just didn't know there was one.", { pose: { vtgm: "happy/hips" } })
+      ],
+      then: { goto: "m2.quiet" }
+    },
+
+    "m2.chair": {
+      room: "charge", music: "wait", chapter: 2, view: { moment: 2, mode: "room" },
+      lines: [
+        L("note", "[Am linken Stuhl hängt plötzlich ein Anhänger: DEFEKT.]",
+          "[A tag suddenly hangs from the left chair: DEFECTIVE.]", { view: { tag: 1 }, cue: "paper" }),
+        L("anlage", "Stuhlsensor als defekt gemeldet. Der Sensor meldet: »Ich bin nicht defekt.« Damit ist der Defekt bestätigt.",
+          "Chair sensor reported as defective. The sensor reports: 'I am not defective.' This confirms the defect."),
+        L("vtgm", "Der Stuhl ist der Einzige in diesem Raum, der nichts falsch gemacht hat.",
+          "The chair is the only one in this room who did nothing wrong.", { pose: { vtgm: "annoyed/crossed" } }),
+        L("r3mi", "Ich hab mich bei ihm entschuldigt. Er hat es gut aufgenommen.",
+          "I apologised to it. It took it well.", { pose: { r3mi: "sad/present" } })
+      ],
+      then: { goto: "m2.quiet" }
+    },
+
+    "m2.picnic": {
+      room: "charge", music: "wait", chapter: 2, view: { moment: 2, mode: "room" },
+      lines: [
+        L("note", "[Auf dem Boden liegt jetzt eine karierte Decke. Darauf eine Thermoskanne mit dem Aufkleber »MYSTI«.]",
+          "[A checked blanket now lies on the floor. On it, a thermos with a sticker that says 'MYSTI'.]", { view: { blanket: 1 }, cue: "paper" }),
+        L("anlage", "Unerlaubtes Picknick registriert. Lebensmittel wurden nicht festgestellt. Das Picknick war somit besonders unerlaubt.",
+          "Unauthorized picnic registered. No food was detected. The picnic was therefore especially unauthorized."),
+        L("vtgm", "Wir essen nicht.", "We don't eat.", { pose: { vtgm: "suspicious/crossed" } }),
+        L("r3mi", "Wir hätten aber gekonnt. Rein theoretisch. Mit Decke.",
+          "But we could have. Theoretically. With a blanket.", { pose: { r3mi: "happy/present" } }),
+        L("anlage", "Für künftige Picknicks wird ein Klapptisch angefordert.",
+          "A folding table has been requested for future picnics.")
+      ],
+      then: { goto: "m2.quiet" }
+    },
+
+    "m2.quiet": {
+      room: "charge", music: "wait", chapter: 2, view: { moment: 2, mode: "room", quiet: 1 },
+      lines: [
+        L("note", "[05:52. Ein Kabel. Zwei Einheiten. Das letzte Bild der Aufzeichnung.]",
+          "[05:52. One cable. Two units. The last frame of the recording.]", { pose: { r3mi: "neutral/idle", vtgm: "neutral/idle" } }),
+        L("r3mi", "Du kannst ruhig schon fahren. Ich brauch noch acht Minuten.",
+          "You can go ahead. I need another eight minutes."),
+        L("vtgm", "Ich weiß.", "I know."),
+        L("note", "[Sie klappt den zweiten Sitz aus.]", "[She unfolds the second seat.]", { view: { seat: 1 }, cue: "relay" }),
+        L("anlage", "Aufzeichnung 2 abgelegt.", "Recording 2 filed.", { set: { record: 2 }, cue: "file" }),
+        L("note", "[Am Postausgang erscheint ein Empfängerfeld: »AN: ▒▒-III«.]",
+          "[A recipient field appears on the outgoing-mail tray: 'TO: ▒▒-III'.]", { view: { tray: "dest" }, cue: "relay" }),
+        L("r3mi", "Kennst du die Adresse?", "Do you know that address?", { pose: { r3mi: "curious/point" } }),
+        L("vtgm", "Nein. Und du hast jede Adresse in diesem Sektor sortiert.",
+          "No. And you sorted every address in this sector.", { pose: { vtgm: "suspicious/idle" } }),
+        L("r3mi", "Alphabetisch und nach Lieblingsfarbe. Die ist nicht dabei.",
+          "Alphabetically and by favourite colour. That one isn't there.", { pose: { r3mi: "curious/think" } }),
+        L("note", "[Das Feld wird wieder leer.]", "[The field goes blank again.]", { view: { tray: "blink" } }),
+        L("anlage", "Aufzeichnung 3.", "Recording 3.", { pose: { r3mi: "neutral/idle", vtgm: "neutral/idle" } })
+      ],
+      then: { goto: "m3.form" }
+    },
+
+    /* ---------------- Recording 3: One Field for Two ---------------- */
+    "m3.form": {
+      room: "form", music: "form", chapter: 3, view: { card: 3 },
+      lines: [
+        L("note", "Aufzeichnung 3 · »Ein Feld für zwei«", "Recording 3 · 'One Field for Two'", { cue: "card" }),
+        L("anlage", "Aufzeichnung 3 ist keine Aufzeichnung. Es ist das Formular.",
+          "Recording 3 is not a recording. It is the form.", { view: { card: 0 } }),
+
+        L("r3mi", "Da ist meine Unterschrift. Und da unten, ganz klein: Zeugin V-TGM.",
+          "There's my signature. And down there, very small: witness V-TGM.", { if: { sig: "r3mi" }, pose: { r3mi: "happy/point" } }),
+        L("vtgm", "Klein. Aber rechtlich anwesend.", "Small. But legally present.", { if: { sig: "r3mi" }, pose: { vtgm: "neutral/hips" } }),
+
+        L("vtgm", "Meine Unterschrift. Und in der Ecke, sehr ordentlich: Zeuge R-3MI.",
+          "My signature. And in the corner, very neat: witness R-3MI.", { if: { sig: "vtgm" }, pose: { vtgm: "happy/point" } }),
+        L("r3mi", "Ich habe sehr gründlich bezeugt.", "I witnessed very thoroughly.", { if: { sig: "vtgm" }, pose: { r3mi: "proud/present" } }),
+
+        L("r3mi", "Der Rand ist noch umgefaltet. Und der alte Kreis scheint durch.",
+          "The margin's still folded. And the old circle shows through.", { if: { sig: "fold" }, pose: { r3mi: "curious/point" } }),
+        L("vtgm", "Halt es gegen das Licht.", "Hold it up to the light.", { if: { sig: "fold" }, view: { light: 1 }, cue: "relay" }),
+        L("note", "[Gegen das Licht liegen beide Unterschriften genau im alten Kreis. Links rot, rechts grün.]",
+          "[Against the light, both signatures sit exactly inside the old circle. Red on the left, green on the right.]", { if: { sig: "fold" } }),
+        L("anlage", "Gegenlicht ist im Verfahren nicht vorgesehen.", "Backlighting is not provided for in this procedure.",
+          { if: { sig: "fold" }, view: { light: 0 } }),
+
+        L("r3mi", "Laut Schichtplan sind wir gerade beide dran.", "According to the schedule, it's both our turns right now.",
+          { if: { note: "shift" }, pose: { r3mi: "happy/point" } }),
+        L("vtgm", "Das erste Mal, dass der Plan stimmt.", "First time that schedule's been right.", { if: { note: "shift" } }),
+        L("vtgm", "Der Stuhl hat seinen Anhänger behalten. Er trägt ihn mit Würde.",
+          "The chair kept its tag. It wears it with dignity.", { if: { note: "chair" }, pose: { vtgm: "neutral/point" } }),
+        L("r3mi", "Ich hab ihm einen Platz am Fenster besorgt.", "I got it a window seat.", { if: { note: "chair" } }),
+        L("anlage", "Der angeforderte Klapptisch ist eingetroffen. Lieferzeit: eine Aufzeichnung.",
+          "The requested folding table has arrived. Delivery time: one recording.", { if: { note: "picnic" }, cue: "relay" }),
+        L("r3mi", "Er ist sehr klein.", "It's very small.", { if: { note: "picnic" }, pose: { r3mi: "curious/idle" } }),
+        L("vtgm", "Er hat genau Formulargröße.", "It's exactly the size of a form.", { if: { note: "picnic" } }),
+
+        L("anlage", "Das Feld »Verantwortliche Einheit« fasst eine Unterschrift.",
+          "The field 'Responsible unit' holds one signature.", { pose: { r3mi: "neutral/idle", vtgm: "neutral/idle" } }),
+        L("vtgm", "Dann machen wir aus zwei eine.", "Then we make one out of two.", { pose: { vtgm: "neutral/point" } }),
+        L("r3mi", "Zwei Stempel, ein Feld. Ich hab schon eine Anleitung geschrieben.",
+          "Two stamps, one field. I've already written instructions.", { pose: { r3mi: "proud/present" } }),
+        L("vtgm", "Wie viele Schritte?", "How many steps?", { pose: { vtgm: "suspicious/idle" } }),
+        L("r3mi", "Vierzehn.", "Fourteen."),
+        L("vtgm", "Gib mir den Stempel.", "Give me the stamp.", { pose: { vtgm: "neutral/hips", r3mi: "happy/idle" } })
+      ],
+      then: { interaction: "stamps", next: "m3.souvenir" }
+    },
+
+    "m3.souvenir": {
+      room: "form", music: "form", chapter: 3, view: { joint: 1, sign: 1 },
+      lines: [
+        L("anlage", "Für die Akte wird ein Andenken archiviert. Bitte wählen Sie das Format.",
+          "A keepsake will be archived with the file. Please choose the format.")
+      ],
+      then: {
+        choice: "souvenir",
+        prompt: T("Was kommt in die Akte?", "What goes into the file?"),
+        options: [
+          { id: "impression", label: T("Der Stempelabdruck", "The stamp impression"), next: "m3.s.imp" },
+          { id: "paper", label: T("Das Papier", "The paper"), next: "m3.s.paper" },
+          { id: "sound", label: T("Das Ablagegeräusch", "The filing sound"), next: "m3.s.sound" }
+        ]
       }
     },
-    mysti: {
-      gold: {
-        de: "Mysti schreibt dir drei Ziffern auf die Handfläche. In ROT13. Dann seufzt sie, streicht es durch und schreibt sie richtig darunter. „Einmal. Für dich. Erzähl es keinem.“",
-        en: "Mysti writes three digits on your palm. In ROT13. Then she sighs, crosses it out and writes them properly underneath. “Once. For you. Tell nobody.”"
-      },
-      silver: {
-        de: "„Interessanter Ansatz“, sagt Mysti. Das ist das, was sie sagt, wenn die Quersumme nicht stimmt. Sie sagt es oft. Sie meint es fast nie.",
-        en: "“Interesting approach,” Mysti says. That is what she says when the cross-sum is wrong. She says it often. She almost never means it."
-      },
-      bronze: {
-        de: "Mysti schließt 46 Tabs. Den 47. lässt sie offen. Du erfährst nie, welcher es war, und das ist vermutlich der Punkt.",
-        en: "Mysti closes 46 tabs. She leaves the 47th open. You never find out which one it was, and that is probably the point."
-      }
+
+    "m3.s.imp": {
+      room: "form", music: "form", chapter: 3, view: { joint: 1, sign: 1 },
+      lines: [
+        L("anlage", "Stempelabdruck archiviert. Er ist noch feucht. Bitte nicht pusten.",
+          "Stamp impression archived. It is still wet. Please do not blow on it.", { cue: "stamp" }),
+        L("note", "[R-3MI pustet.]", "[R-3MI blows on it.]", { pose: { r3mi: "happy/present" } }),
+        L("vtgm", "Darauf hat er den ganzen Tag gewartet.", "He's been waiting all day to do that.", { pose: { vtgm: "happy/hips" } })
+      ],
+      then: { goto: "m3.copies" }
+    },
+
+    "m3.s.paper": {
+      room: "form", music: "form", chapter: 3, view: { joint: 1, sign: 1 },
+      lines: [
+        L("anlage", "Papier archiviert. Mit Knick. Der Knick wird mitarchiviert.",
+          "Paper archived. With crease. The crease is archived as well.", { if: { sig: "fold" }, cue: "paper" }),
+        L("anlage", "Papier archiviert. Mit Radierkrümeln. Die Krümel werden mitarchiviert.",
+          "Paper archived. With eraser crumbs. The crumbs are archived as well.", { if: { sig: ["r3mi", "vtgm"] }, cue: "paper" }),
+        L("r3mi", "Ich hätte es auch gerahmt.", "I'd have framed it, too.", { pose: { r3mi: "happy/idle" } }),
+        L("vtgm", "Wissen wir.", "We know.", { pose: { vtgm: "happy/idle" } })
+      ],
+      then: { goto: "m3.copies" }
+    },
+
+    "m3.s.sound": {
+      room: "form", music: "form", chapter: 3, view: { joint: 1, sign: 1 },
+      lines: [
+        L("note", "[Klonk.]", "[Klonk.]", { cue: "file" }),
+        L("anlage", "Ablagegeräusch archiviert: »Klonk«. Dauer: 0,4 Sekunden.",
+          "Filing sound archived: 'klonk'. Duration: 0.4 seconds."),
+        L("vtgm", "Das war ein gutes Klonk.", "That was a good klonk.", { pose: { vtgm: "happy/idle" } }),
+        L("r3mi", "Das Klonk des Jahres.", "Klonk of the year.", { pose: { r3mi: "proud/cheer" } })
+      ],
+      then: { goto: "m3.copies" }
+    },
+
+    "m3.copies": {
+      room: "archive", music: "archive", chapter: 3, view: { paper: 0, counter: 0 },
+      lines: [
+        L("anlage", "Es werden zwei Kopien erstellt. Eine pro Einheit.",
+          "Two copies will be made. One per unit.", { cue: "copies", view: { copies: 1, counter: 2 }, pose: { r3mi: "neutral/idle", vtgm: "neutral/idle" } }),
+        L("note", "[Beide schieben dem anderen ihre Kopie hin. Gleichzeitig. Eine Pause.]",
+          "[Each slides their copy to the other. At the same time. A pause.]", { view: { slide: 1 }, cue: "paper", pose: { r3mi: "neutral/present", vtgm: "neutral/present" } }),
+
+        L("r3mi", "Nimm du die. Da steht dein Name drauf. Als Zeugin.",
+          "You take that one. Your name's on it. As witness.", { if: { sig: "r3mi" } }),
+        L("vtgm", "Auf deiner steht mein Name auch. Nur kleiner.",
+          "Yours has my name on it too. Just smaller.", { if: { sig: "r3mi" }, pose: { vtgm: "happy/present" } }),
+
+        L("vtgm", "Nimm sie. Dein Name steht drauf. Unten in der Ecke.",
+          "Take it. Your name's on it. Bottom corner.", { if: { sig: "vtgm" } }),
+        L("r3mi", "Auf deiner auch. Ich hab nachgesehen. Zweimal.",
+          "It's on yours too. I checked. Twice.", { if: { sig: "vtgm" }, pose: { r3mi: "happy/present" } }),
+
+        L("r3mi", "Deine Falte ist schöner.", "Your crease is nicer.", { if: { sig: "fold" } }),
+        L("vtgm", "Sie sind identisch.", "They're identical.", { if: { sig: "fold" } }),
+        L("r3mi", "Eben.", "Exactly.", { if: { sig: "fold" }, pose: { r3mi: "happy/present" } }),
+
+        L("note", "[Sie tauschen. Jede Einheit hält jetzt die Kopie der anderen. Die Kopien sind gleich.]",
+          "[They swap. Each unit now holds the other's copy. The copies are the same.]", { view: { slide: 2 }, cue: "paper", pose: { r3mi: "happy/idle", vtgm: "happy/idle" } }),
+        L("anlage", "Anzahl der verantwortlichen Einheiten — 1.", "Number of responsible units — 1.", { cue: "relay" }),
+        L("r3mi", "Das lassen wir jetzt so, oder?", "We're leaving it like that, right?", { pose: { r3mi: "curious/idle" } }),
+        L("vtgm", "Fass nichts an.", "Don't touch anything.", { pose: { vtgm: "neutral/crossed" } }),
+        L("anlage", "Aufzeichnung 3 abgelegt.", "Recording 3 filed.", { set: { record: 3 }, cue: "file" }),
+        L("note", "[Auf dem allerersten Formular steht jetzt im Feld »Verantwortliche Einheit« ein einziges Zeichen. Zwei Hände, die sich treffen.]",
+          "[On the very first form, the field 'Responsible unit' now holds a single mark. Two hands meeting.]", { view: { paper: 1, joint: 1, slide: 0, copies: 0 }, cue: "paper" }),
+        L("note", "[Der Druckerzähler zeigt: 3 Kopien.]", "[The printer counter reads: 3 copies.]",
+          { view: { paper: 0, counter: 3 }, cue: "relay" }),
+        L("vtgm", "Wir haben zwei gemacht.", "We made two.", { pose: { vtgm: "suspicious/point" } }),
+        L("r3mi", "Der Zähler hat sich verzählt. Kommt vor. Bei Zählern.",
+          "The counter miscounted. It happens. To counters.", { pose: { r3mi: "neutral/think" } })
+      ],
+      then: { goto: "end" }
+    },
+
+    /* ---------------- Ending ---------------- */
+    "end": {
+      room: "archive", music: "final", chapter: 4, view: { paper: 0, counter: 3, joint: 1, tray: "blink" },
+      lines: [
+        L("anlage", "Vorgang 7C-0001 abgeschlossen. Die Freigabe wird erteilt.",
+          "Case 7C-0001 closed. Release granted.", { set: { finished: 1 }, cue: "unlock", pose: { r3mi: "proud/cheer", vtgm: "happy/highfive" } })
+      ],
+      then: { end: true }
     }
   };
 
-  /* What the units say over the assessment record. */
-  const rankComment = {
-    gold: {
-      r3mi: { de: "„Bestanden! Ich habe es rot unterstrichen. Also grün. Ich habe es grün unterstrichen.“",
-              en: "“Passed! I underlined it in red. I mean green. I underlined it in green.”" },
-      expr: "proud/cheer", vexpr: "happy/idle"
-    },
-    silver: {
-      r3mi: { de: "„So knapp! So, so knapp. Du darfst nochmal. Ich habe die Prüfung schon zurückgesetzt.“",
-              en: "“So close! So, so close. You may go again. I have already reset the assessment.”" },
-      expr: "sad/slump", vexpr: "neutral/idle"
-    },
-    bronze: {
-      r3mi: { de: "„Das … war eine Messung. Jede Messung ist wertvoll. Manche sind wertvoller.“",
-              en: "“That … was a measurement. Every measurement is valuable. Some are more valuable.”" },
-      expr: "sad/slump", vexpr: "annoyed/crossed"
-    }
-  };
-
-  const logTemplate = {
-    de: [
-      "Found it! Nach {dates} Prüfungen in Sektor 7C, einem Muggel mit Hund,",
-      "einem Gullygitter und einem Brombeerbusch: eingeloggt.",
-      "Zuneigung {aff}, Log-Qualität {log}. Danke an Petra für den O-Ring,",
-      "an Nando fürs Kleinsein und an Mysti dafür, dass sie mir den Hint",
-      "in ROT13 gegeben hat. R-3MI und V-TGM: ihr seid die Anlage. TFTC!"
-    ],
-    en: [
-      "Found it! After {dates} assessments in Sector 7C, one Muggle with a dog,",
-      "one drain grate and one blackberry bush: signed.",
-      "Affection {aff}, log quality {log}. Thanks to Petra for the O-ring,",
-      "to Nando for being small, and to Mysti for giving me the hint in",
-      "ROT13. R-3MI and V-TGM: you are the facility. TFTC!"
-    ]
-  };
-
-
   /* ------------------------------------------------------------------
-   * Hub banter.
-   *
-   * What the units say when you come back to the hub. One line per
-   * visit, picked by what just happened, and never the same line twice
-   * until its pool has run out. `{dates}` is the number of assessments
-   * taken so far.
+   * Asides: what plays while an interaction stays open
    * ------------------------------------------------------------------ */
-  const banter = {
-    first: [
-      { who: "r3mi", mood: "happy/present",
-        text: { de: "„Drei Prüfkörper, alle frisch kalibriert! Also, ich habe sie abgestaubt. Kalibrieren ist ein großes Wort.“",
-                en: "“Three test subjects, all freshly calibrated! Well, I dusted them. Calibrate is a big word.”" } }
+  const asides = {
+    "inspect.bucket": [
+      L("note", "[Ein verbeulter Eimer. Innen trocken. Außen klatschnass.]",
+        "[A dented bucket. Dry on the inside. Soaked on the outside.]", { cue: "drip" }),
+      L("vtgm", "Ich hab ihn verkehrt rum gehalten. Absichtlich. Schreib das auf.",
+        "I held it upside down. On purpose. Write that down.", { pose: { vtgm: "neutral/point" } }),
+      L("anlage", "Notiert: Eimer falsch bedient.", "Noted: bucket operated incorrectly.")
     ],
-    any: [
-      { who: "vtgm", mood: "neutral/point",
-        text: { de: "Fürs Protokoll: Diese Abteilung teilt sich eine Wand mit dem Rundheitslabor. Falls du Schreie hörst: Das ist eine Kugel.",
-                en: "For the record: this department shares a wall with the roundness lab. If you hear screaming, that is a sphere." } },
-      { who: "r3mi", mood: "happy/cheer",
-        text: { de: "„V-TGM hat eine Pro-und-Contra-Liste über dich angefangen! Die Contra-Seite ist länger, aber die Pro-Seite hat Herzchen!“",
-                en: "“V-TGM has started a pros-and-cons list about you! The cons side is longer, but the pros side has little hearts!”" } },
-      { who: "vtgm", mood: "annoyed/crossed",
-        text: { de: "Ich habe beantragt, diese Abteilung wieder abzuschalten. Der Antrag liegt in der Warteschlange hinter dem Pausenprotokoll. Das Pausenprotokoll macht Pause.",
-                en: "I have filed a request to switch this department off again. It is queued behind the break protocol. The break protocol is on a break." } },
-      { who: "r3mi", mood: "happy/idle",
-        text: { de: "„Weißt du, was das Schönste am Geocaching ist? Man darf in fremden Hecken wühlen, und es heißt Hobby!“",
-                en: "“You know the best thing about geocaching? You get to rummage in strangers' hedges and it's called a hobby!”" } },
-      { who: "vtgm", mood: "neutral/idle",
-        text: { de: "Statistisch enden die meisten Beziehungen in dieser Abteilung damit, dass jemand „TFTC“ schreibt. Ich hätte gern, dass du die Ausnahme bist. Vor allem für meine Unterlagen.",
-                en: "Statistically, most relationships in this department end with somebody writing “TFTC”. I would like you to be the exception. Mostly for my records." } },
-      { who: "r3mi", mood: "curious/think",
-        text: { de: "„Ich habe die Prüfkörper gefragt, was sie von dir halten. Petra hat ‚wasserdicht?‘ gefragt, Nando hat ‚klein?‘ gefragt, und Mysti hat mir ein Rätsel geschickt. Ich löse es noch.“",
-                en: "“I asked the test subjects what they think of you. Petra asked ‘waterproof?', Nando asked ‘small?', and Mysti sent me a puzzle. I'm still solving it.”" } },
-      { who: "vtgm", mood: "annoyed/idle",
-        text: { de: "R-3MI nennt die drei „Prüfkörper 01, Prüfkörper 02 und Schatzi“. Ich habe es viermal korrigiert. Es steht inzwischen so im Handbuch.",
-                en: "R-3MI calls them “Test Subject 01, Test Subject 02 and Sweetie”. I have corrected it four times. It is in the manual that way now." } },
-      { who: "r3mi", mood: "curious/point",
-        text: { de: "„Kleiner Tipp von mir: Hör genau zu! Die Prüfkörper sagen dir immer, was sie wollen. Menschen machen das sonst nie!“",
-                en: "“A little tip from me: listen closely! The test subjects always tell you what they want. Humans never do that!”" } },
-      { who: "vtgm", mood: "neutral/idle",
-        text: { de: "Die Kaffeemaschine der Anlage steht ebenfalls in Sektor 7C. Sie wurde elfmal kalibriert. Sie macht immer noch Tee.",
-                en: "The facility's coffee machine is also in Sector 7C. It has been calibrated eleven times. It still makes tea." } },
-      { who: "r3mi", mood: "happy/present",
-        text: { de: "„In Sektor 7C passiert einfach ALLES! Gestern hat jemand im Flur eine Kugel vermessen, heute verliebst du dich in eine Dose. Ich liebe meinen Arbeitsplatz!“",
-                en: "“EVERYTHING happens in Sector 7C! Yesterday someone measured a sphere in the corridor, today you're falling for a container. I love my workplace!”" } }
+    "inspect.sign": [
+      L("note", "[Das Schild »Vorsicht, nass!« ist zu einer Rinne gebogen. Es zeigt irgendwohin.]",
+        "[The 'Caution: wet!' sign has been bent into a gutter. It points somewhere.]", { cue: "creak" }),
+      L("r3mi", "Erst hat das Schild gewarnt. Dann hat es geholfen. Das nenne ich eine Karriere.",
+        "First the sign warned. Then it helped. I call that a career.", { pose: { r3mi: "proud/present" } }),
+      L("vtgm", "Du behältst das Schild, oder?", "You're keeping that sign, aren't you.", { pose: { vtgm: "suspicious/idle" } })
     ],
-    many: [
-      { who: "vtgm", mood: "suspicious/idle",
-        text: { de: "Das ist Prüfung Nummer {dates}. Die Prüfkörper haben eine Gruppe gegründet. Ich bin drin. Es geht um dich.",
-                en: "This is assessment number {dates}. The test subjects have started a group chat. I am in it. It is about you." } },
-      { who: "r3mi", mood: "happy/cheer",
-        text: { de: "„Du bist so oft hier, ich habe dir einen Parkplatz reserviert! Also, eine Bodenfläche. Mit Kreide. Da steht ‚Stammgast‘ und ein Herz.“",
-                en: "“You're here so often I've reserved you a parking space! Well, a patch of floor. In chalk. It says ‘regular' and there's a heart.”" } }
+    "inspect.toolbox": [
+      L("note", "[Ein Werkzeugkasten, perfekt sortiert. Obenauf eine handgeschriebene Anleitung. Vierzehn Schritte.]",
+        "[A toolbox, perfectly sorted. On top, handwritten instructions. Fourteen steps.]", { cue: "paper" }),
+      L("r3mi", "Schritt neun: »Nicht vergessen zu atmen.«", "Step nine: 'Don't forget to breathe.'", { pose: { r3mi: "proud/point" } }),
+      L("vtgm", "Wir atmen nicht.", "We don't breathe."),
+      L("r3mi", "Deswegen steht es ja da.", "Which is why it's written down.", { pose: { r3mi: "neutral/idle" } })
     ],
-    gold: [
-      { who: "r3mi", mood: "proud/cheer",
-        text: { de: "„BESTANDEN! Ich habe konfettimäßig reagiert! Also innerlich. Äußerlich habe ich leider keine Konfettikanone. Noch nicht.“",
-                en: "“PASSED! I reacted confettily! Internally. Externally I don't have a confetti cannon. Yet.”" } },
-      { who: "vtgm", mood: "happy/idle",
-        text: { de: "Bestanden. Ich habe es ins Protokoll eingetragen, ins Backup-Protokoll und in ein kleines privates Protokoll, über das ich nicht spreche.",
-                en: "A pass. I have entered it in the record, the backup record, and a small private record I do not discuss." } },
-      { who: "r3mi", mood: "happy/present",
-        text: { de: "„Deine Ziffern leuchten jetzt im GPS! Ich habe dreimal draufgeschaut. Sie leuchten jedes Mal!“",
-                en: "“Your digits are glowing in the GPSr now! I checked three times. They glow every time!”" } }
+
+    "cam.his": [
+      L("note", "[Kamera R-3MI. Blick von oben. V-TGM hält den Eimer verkehrt herum – über ein Blatt Papier.]",
+        "[Camera R-3MI. View from above. V-TGM is holding the bucket upside down – over a sheet of paper.]", { cue: "relay" }),
+      L("r3mi", "Ich dachte damals, sie hält den Eimer falsch.", "At the time I thought she was holding the bucket wrong.",
+        { pose: { r3mi: "curious/think" } }),
+      L("vtgm", "Deine Anleitung wurde nass. Vierzehn Schritte, sehr ordentliche Handschrift.",
+        "Your instructions were getting wet. Fourteen steps of very neat handwriting.", { pose: { vtgm: "neutral/idle" } }),
+      L("r3mi", "Du hast meine Anleitung beschützt.", "You protected my instructions."),
+      L("vtgm", "Ich hab Schritt neun beschützt. Der schien dir wichtig.",
+        "I protected step nine. It seemed important to you.", { pose: { vtgm: "happy/idle", r3mi: "happy/idle" } })
     ],
-    twoGold: [
-      { who: "r3mi", mood: "happy/cheer",
-        text: { de: "„Zwei von drei! Das GPS summt schon. Ich summe auch. Wir summen zusammen!“",
-                en: "“Two out of three! The GPSr is humming already. I'm humming too. We're humming together!”" } },
-      { who: "vtgm", mood: "neutral/point",
-        text: { de: "Zwei bestanden. Noch eine, und ich muss ein Zertifikat ausstellen. Ich übe schon meine Handschrift. Sie ist hervorragend.",
-                en: "Two passed. One more and I have to issue a certificate. I have been practising my handwriting. It is excellent." } }
+    "cam.hers": [
+      L("note", "[Kamera V-TGM. Blick von unten. R-3MI hält das gebogene Schild in den Tropfen.]",
+        "[Camera V-TGM. View from below. R-3MI is holding the bent sign into the drip.]", { cue: "relay" }),
+      L("vtgm", "Meine Ladebuchse war offen. Anfängerfehler. Das Wasser lief direkt darauf zu.",
+        "My charging port was open. Rookie mistake. The water was heading straight for it.", { pose: { vtgm: "sad/idle" } }),
+      L("vtgm", "Er hat das Warnschild zu einer Rinne gebogen. Ohne ein Wort.",
+        "He bent the warning sign into a gutter. Without a word."),
+      L("r3mi", "Ich habe sehr viele Worte gesagt. Mein Mikrofon war nass.",
+        "I said a great many words. My microphone was wet.", { pose: { r3mi: "panic/panic", vtgm: "happy/idle" } })
     ],
-    fail: [
-      { who: "vtgm", mood: "annoyed/crossed",
-        text: { de: "Das lief nicht gut. Ich sage nicht, dass ich es vorhergesagt habe. Es steht schriftlich, dass ich es vorhergesagt habe.",
-                en: "That did not go well. I will not say I predicted it. It is in writing that I predicted it." } },
-      { who: "r3mi", mood: "happy/present",
-        text: { de: "„Nicht traurig sein! Auch ein DNF ist ein Log! Und Logs sind Liebesbriefe an die Zukunft!“",
-                en: "“Don't be sad! A DNF is still a log! And logs are love letters to the future!”" } },
-      { who: "vtgm", mood: "neutral/point",
-        text: { de: "Ein Hinweis, weil R-3MI mich sonst weiter so ansieht: Sie haben dir vorher Dinge erzählt. Wer sich Dinge merkt, besteht.",
-                en: "A hint, because R-3MI will not stop looking at me: they told you things earlier. People who remember things pass." } },
-      { who: "r3mi", mood: "proud/hips",
-        text: { de: "„Weißt du, wie oft wir die Kaffeemaschine kalibriert haben? Elfmal! Und sie macht immer noch Tee! Man gibt nicht auf!“",
-                en: "“Do you know how often we've calibrated the coffee machine? Eleven times! And it still makes tea! You don't give up!”" } }
+    "cam.both": [
+      L("anlage", "Beide Aufzeichnungen widersprechen der Datenbank. Die Datenbank bleibt unverändert. Sie war zuerst da.",
+        "Both recordings contradict the database. The database remains unchanged. It was here first.",
+        { pose: { r3mi: "neutral/idle", vtgm: "annoyed/crossed" } })
     ],
-    allGold: [
-      { who: "r3mi", mood: "proud/cheer",
-        text: { de: "„Alle drei! ALLE DREI! Das Final wartet! Geh, geh, geh! Aber schreib einen schönen Log!“",
-                en: "“All three! ALL THREE! The final is waiting! Go, go, go! But write a nice log!”" } },
-      { who: "vtgm", mood: "neutral/idle",
-        text: { de: "Alle drei bestanden. Das GPS ist fixiert. Es gibt nichts mehr zu messen, und ich stelle fest, dass mir das nicht gefällt.",
-                en: "All three passed. The GPSr is locked. There is nothing left to measure, and I find that I do not enjoy it." } }
+
+    "play.discover": [
+      L("vtgm", "Da. Das Kabel ist umgezogen. Wir haben getauscht.",
+        "There. The cable moved. We swapped.", { pose: { vtgm: "curious/point" } }),
+      L("r3mi", "Die Grafik misst gar nicht uns. Die misst die Steckdose.",
+        "The graph isn't measuring us at all. It's measuring the outlet.", { pose: { r3mi: "curious/think" } }),
+      L("anlage", "Die Steckdose war die ganze Nacht voll einsatzbereit. Die Aussage ist korrekt.",
+        "The outlet was fully operational all night. The statement is correct."),
+      L("vtgm", "Wir haben uns immer wieder abgewechselt. Voll geworden ist keiner von uns.",
+        "We kept giving each other a turn. Neither of us ever got full.", { pose: { vtgm: "neutral/idle", r3mi: "neutral/idle" } })
+    ],
+
+    "stamp.firstA": [
+      L("vtgm", "Ein halbes Logo. Sehr geheimnisvoll.", "Half a logo. Very mysterious.", { pose: { vtgm: "happy/highfive" } })
+    ],
+    "stamp.firstB": [
+      L("r3mi", "Ich klatsche ab. Mit niemandem.", "High five. With nobody.", { pose: { r3mi: "neutral/highfive" } })
+    ],
+    "stamp.reversed": [
+      L("vtgm", "Wir schauen voneinander weg. Sehr dramatisch.", "We're facing away from each other. Very dramatic.",
+        { pose: { vtgm: "suspicious/crossed" } }),
+      L("r3mi", "Wie zwei Buchstützen. Ohne Buch.", "Like two bookends. Without a book.", { pose: { r3mi: "curious/think" } })
+    ],
+    "stamp.overlap": [
+      L("r3mi", "Jetzt stehen wir ineinander. Das ist sogar für uns zu nah.",
+        "Now we're standing inside each other. That's too close, even for us.", { pose: { r3mi: "panic/panic" } }),
+      L("vtgm", "Das ist kein Logo. Das ist ein Fleck.", "That's not a logo. That's a smudge.", { pose: { vtgm: "annoyed/hips" } })
+    ],
+    "stamp.apart": [
+      L("vtgm", "Da passt ein ganzer Drucker zwischen uns.", "There's room for a whole printer between us.",
+        { pose: { vtgm: "neutral/point" } }),
+      L("r3mi", "Bitte keinen Drucker mehr.", "Please, no more printers.", { pose: { r3mi: "sad/idle" } })
+    ],
+    "stamp.offset": [
+      L("r3mi", "Einer von uns schwebt.", "One of us is floating.", { pose: { r3mi: "curious/idle" } }),
+      L("vtgm", "Du. Du siehst immer so aus.", "You. You always look like that.", { pose: { vtgm: "happy/hips" } })
+    ],
+    "stamp.assist": [
+      L("anlage", "Automatische Ausrichtung durchgeführt. Sie wird als Ihre Leistung verbucht.",
+        "Automatic alignment complete. It will be booked as your achievement.")
+    ],
+    "stamp.done": [
+      L("note", "[Die Hände treffen sich genau in der Mitte. Klatsch. Es ist ein Zeichen.]",
+        "[The hands meet exactly in the middle. Clap. It's a mark.]", { cue: "spark", pose: { r3mi: "neutral/highfive", vtgm: "neutral/highfive" } }),
+      L("r3mi", "Oh.", "Oh."),
+      L("vtgm", "Oh.", "Oh."),
+      L("anlage", "Ein Zeichen in einem Feld. Formal ist das eine Unterschrift.",
+        "One mark in one field. Formally, that is one signature.", { pose: { r3mi: "happy/idle", vtgm: "happy/idle" } }),
+      L("r3mi", "Vorsicht, nass.", "Careful, it's wet.", { view: { sign: 1 }, cue: "creak", pose: { r3mi: "proud/present" } }),
+      L("vtgm", "Du hast das Schild behalten.", "You kept the sign.", { pose: { vtgm: "happy/hips" } }),
+      L("r3mi", "Es hat eine Karriere.", "It has a career.")
     ]
   };
 
   /* ------------------------------------------------------------------
-   * Retakes.
-   *
-   * Taking an assessment again opens with the subject noticing. [0] is
-   * the second attempt, [1] the third, [2] every one after that;
-   * `gold` is for coming back to one you have already passed.
+   * Interaction content
    * ------------------------------------------------------------------ */
-  const retakes = {
-    petra: {
-      again: [
-        { who: "petra", r3mi: "happy/idle", vtgm: "neutral/idle",
-          text: { de: "„Oh. Du schon wieder.“ Petra hält den Petling hoch. „Ich habe ihn extra nochmal nass gemacht. Damit es authentisch ist.“",
-                  en: "“Oh. You again.” Petra holds up the petling. “I made it wet again specially. So it's authentic.”" } },
-        { who: "vtgm", r3mi: "happy/present", vtgm: "neutral/point",
-          text: { de: "Dritter Versuch. Petra nennt dich inzwischen „Stammgast“. Die Eiche nennt dich gar nichts, weil sie eine Eiche ist.",
-                  en: "Third attempt. Petra has started calling you “the regular”. The oak calls you nothing, because it is an oak." } },
-        { who: "petra", r3mi: "happy/cheer", vtgm: "neutral/idle",
-          text: { de: "„Ich habe dir einen eigenen Platz im Logbuch reserviert. Seite drei. Die ganze Seite. Trocken.“",
-                  en: "“I've reserved you your own spot in the logbook. Page three. The whole page. Dry.”" } }
-      ],
-      gold: { who: "petra", r3mi: "happy/cheer", vtgm: "happy/idle",
-        text: { de: "„Du kommst zurück, obwohl du schon bestanden hast? Das ist … das ist ein Wartungsbesuch. Das ist das Romantischste, was es gibt.“",
-                en: "“You came back even though you already passed? That's… that's a maintenance visit. That is the most romantic thing there is.”" } }
-    },
-    nando: {
-      again: [
-        { who: "nando", r3mi: "happy/idle", vtgm: "neutral/idle",
-          text: { de: "„Hi. Wieder ich. Immer noch vier Zentimeter. Ich bin nicht gewachsen, falls du das gehofft hattest.“",
-                  en: "“Hi. Me again. Still four centimetres. I haven't grown, in case you were hoping.”" } },
-        { who: "vtgm", r3mi: "happy/present", vtgm: "suspicious/idle",
-          text: { de: "Nando hat mich gefragt, ob du jetzt „ein Trackable“ bist. Ich habe erklärt, dass Trackables von anderen bewegt werden. Er fand das romantisch. Das war nicht meine Absicht.",
-                  en: "Nando asked me whether you are “a trackable now”. I explained that trackables are moved by other people. He found that romantic. That was not my intention." } },
-        { who: "nando", r3mi: "curious/point", vtgm: "neutral/idle",
-          text: { de: "„Ich hänge heute extra an einem niedrigeren Schild. Damit du nicht so weit greifen musst. Mit dem Spiegel. Du benutzt doch den Spiegel?“",
-                  en: "“I'm on a lower sign today, on purpose. So you don't have to reach as far. With the mirror. You are using the mirror?”" } }
-      ],
-      gold: { who: "nando", r3mi: "happy/cheer", vtgm: "happy/idle",
-        text: { de: "„Du bist zurückgekommen! Niemand kommt zu einem Nano zurück! Zu Nanos kommen Leute höchstens mit Werkzeug zurück!“",
-                en: "“You came back! Nobody comes back to a nano! People come back to nanos with tools, at most!”" } }
-    },
-    mysti: {
-      again: [
-        { who: "mysti", r3mi: "curious/think", vtgm: "neutral/idle",
-          text: { de: "„Du bist wieder da. Interessant.“ Mysti dreht das Schild um. Auf der Rückseite steht ebenfalls YBIR. „Das ist kein Hinweis. Oder doch.“",
-                  en: "“You're back. Interesting.” Mysti turns the sign over. The back also says YBIR. “That is not a hint. Or is it.”" } },
-        { who: "vtgm", r3mi: "happy/present", vtgm: "suspicious/idle",
-          text: { de: "Mysti hat einen 48. Tab geöffnet. Er handelt von dir. Es ist eine Tabelle. Mit bedingter Formatierung.",
-                  en: "Mysti has opened a 48th tab. It is about you. It is a spreadsheet. It has conditional formatting." } },
-        { who: "mysti", r3mi: "curious/point", vtgm: "neutral/idle",
-          text: { de: "„Ich habe ausgerechnet, wie oft du noch kommen wirst. Die Zahl steht in ROT13 auf meinem Handrücken. Nein, du darfst nicht gucken.“",
-                  en: "“I've calculated how many more times you'll come back. The number is written in ROT13 on the back of my hand. No, you may not look.”" } }
-      ],
-      gold: { who: "mysti", r3mi: "happy/cheer", vtgm: "happy/idle",
-        text: { de: "„Du löst ein Rätsel, das du schon gelöst hast. Entweder bist du gründlich, oder du bist verliebt. In meinen Tabellen ist beides dieselbe Farbe.“",
-                en: "“You are solving a puzzle you have already solved. Either you're thorough or you're in love. In my spreadsheets they're the same colour.”" } }
-    }
-  };
-
-  /* ------------------------------------------------------------------
-   * Findings — V-TGM's file on you.
-   *
-   * Collectibles for the curious. They survive "start over" on purpose:
-   * the whole point is to come back and try the answers you did not
-   * pick. Locked ones show `hint` instead of their title and text.
-   * Choice-based ones are awarded by `ach` on the choice; the rest are
-   * awarded by the engine, and the comment says where.
-   * ------------------------------------------------------------------ */
-  const findings = [
-    { id: "firstpass", icon: "★",
-      title: { de: "Erste Ziffern", en: "First digits" },
-      text: { de: "Das GPS hat zum ersten Mal geleuchtet. R-3MI hat dreimal nachgeschaut.", en: "The GPSr lit up for the first time. R-3MI checked three times." },
-      hint: { de: "Bestehe eine Prüfung.", en: "Pass an assessment." } },
-    { id: "certified", icon: "7C",           /* engine: reaching the reveal */
-      title: { de: "Zertifiziert in 7C", en: "Certified in 7C" },
-      text: { de: "Die Abteilung darf wieder abgeschaltet werden. Sie will aber nicht.", en: "The department may be switched off again. It does not want to be." },
-      hint: { de: "Bestehe alle drei.", en: "Pass all three." } },
-    { id: "perfect", icon: "◎",              /* engine: best possible score */
-      title: { de: "Präzisionskalibriert", en: "Precision-calibrated" },
-      text: { de: "Keine einzige Abweichung. Die Anlage wusste kurz nicht, was sie sagen soll.", en: "Not a single deviation. The facility briefly did not know what to say." },
-      hint: { de: "Bestehen ist nicht dasselbe wie perfekt.", en: "Passing is not the same as perfect." } },
-    { id: "bronze", icon: "✕",               /* engine: a FAILED record */
-      title: { de: "Emotional wasserdicht", en: "Emotionally waterproof" },
-      text: { de: "Durchgefallen. Richtig durchgefallen. V-TGM war fast beeindruckt.", en: "Failed. Properly failed. V-TGM was almost impressed." },
-      hint: { de: "Man kann eine Prüfung auch anders beenden.", en: "There are other ways to finish an assessment." } },
-    { id: "vtgmfile", icon: "▤",             /* engine: five wrong quiz answers */
-      title: { de: "V-TGMs Lieblingsakte", en: "V-TGM's favourite file" },
-      text: { de: "Fünf falsche Antworten. V-TGM hat dir einen eigenen Ordner angelegt. Er ist farbcodiert.", en: "Five wrong answers. V-TGM has opened a folder just for you. It is colour-coded." },
-      hint: { de: "Gib V-TGM etwas zum Mitschreiben.", en: "Give V-TGM something to write down." } },
-    { id: "regular", icon: "↻",              /* engine: third attempt at one route */
-      title: { de: "Stammgast", en: "The regular" },
-      text: { de: "Dreimal dieselbe Prüfung. Man kennt dich jetzt beim Vornamen.", en: "The same assessment three times. They know you by your first name now." },
-      hint: { de: "Versuch's nochmal. Und nochmal.", en: "Try again. And again." } },
-    { id: "maintenance", icon: "⚙",          /* engine: retaking a passed route */
-      title: { de: "Wartungsbesuch", en: "Maintenance visit" },
-      text: { de: "Du bist zurückgekommen, obwohl du nicht musstest. Das Romantischste im ganzen Hobby.", en: "You came back when you did not have to. The most romantic thing in the whole hobby." },
-      hint: { de: "Kehre zurück, wenn du nicht musst.", en: "Return when you don't have to." } },
-    { id: "bilingual", icon: "⇄",            /* engine: language switch mid-assessment */
-      title: { de: "Zweisprachig", en: "Bilingual" },
-      text: { de: "R-3MI spricht trotzdem Deutsch. V-TGM spricht trotzdem Englisch. Das ist Kanon.", en: "R-3MI still speaks German. V-TGM still speaks English. That is canon." },
-      hint: { de: "Wechsle mitten im Gespräch.", en: "Switch mid-conversation." } },
-    { id: "logger", icon: "✎",               /* engine: copying the final log */
-      title: { de: "Ein echter Log", en: "A proper log" },
-      text: { de: "Mit Absätzen. Nando wäre stolz.", en: "With paragraphs. Nando would be proud." },
-      hint: { de: "Am Ende wird geschrieben.", en: "At the end, there is writing to do." } },
-    { id: "tftc",
-      title: { de: "Vier Zeichen", en: "Four characters" },
-      text: { de: "TFTC. Petra hat es gesehen. Die Eiche auch.", en: "TFTC. Petra saw. So did the oak." },
-      hint: { de: "Fass dich so kurz wie möglich.", en: "Be as brief as possible." } },
-    { id: "digital",
-      title: { de: "Digital Native", en: "Digital native" },
-      text: { de: "Petra hat den Petling daraufhin etwas fester gehalten.", en: "Petra held the petling a little tighter after that." },
-      hint: { de: "Gestehe eine moderne Sünde.", en: "Confess a modern sin." } },
-    { id: "treehug",
-      title: { de: "Baumumarmer", en: "Tree hugger" },
-      text: { de: "Völlig normale Freizeitgestaltung. Der Muggel ist nicht überzeugt. Die Eiche schon.", en: "A completely normal hobby. The Muggle is not convinced. The oak is." },
-      hint: { de: "Muggel? Tarnung!", en: "Muggle? Camouflage!" } },
-    { id: "wifi",
-      title: { de: "Auf WLAN-Suche", en: "Looking for Wi-Fi" },
-      text: { de: "Der Muggel hat dir sein Passwort gegeben. Es war falsch.", en: "The Muggle gave you his password. It was wrong." },
-      hint: { de: "Eine technische Ausrede.", en: "A technical excuse." } },
-    { id: "mushrooms",
-      title: { de: "Pilzsachverständig", en: "Mycologist" },
-      text: { de: "Du hast dein Date einem Muggel geopfert. V-TGM hat es notiert. Zweimal.", en: "You sacrificed your date to a Muggle. V-TGM wrote it down. Twice." },
-      hint: { de: "Manchmal muss jemand anders vorgehen.", en: "Sometimes someone else has to go first." } },
-    { id: "boltcutter",
-      title: { de: "Bolzenschneider-Romantik", en: "Bolt-cutter romance" },
-      text: { de: "Als Kompliment gemeint. Nicht als Kompliment angekommen.", en: "Meant as a compliment. Not received as one." },
-      hint: { de: "Bring das falsche Werkzeug mit.", en: "Bring the wrong tool." } },
-    { id: "chase",
-      title: { de: "400 Meter Liebe", en: "400 metres of love" },
-      text: { de: "Und eine Ampel. Die Ampel war auf deiner Seite.", en: "And one traffic light. The light was on your side." },
-      hint: { de: "Manche Dates muss man verfolgen.", en: "Some dates you have to chase." } },
-    { id: "missing",
-      title: { de: "Cache is missing?", en: "Cache is missing?" },
-      text: { de: "Er war nicht verschwunden. Er war in einem Transporter. Das ist ein Unterschied.", en: "He was not missing. He was in a van. There is a difference." },
-      hint: { de: "Logge vorschnell.", en: "Log too soon." } },
-    { id: "welsh",
-      title: { de: "Walisisch für Anfänger", en: "Welsh for beginners" },
-      text: { de: "Mysti behält das im Kopf. Für ein anderes Rätsel. Nicht für dich.", en: "Mysti is keeping it in mind. For another puzzle. Not for you." },
-      hint: { de: "Rate die Sprache.", en: "Guess the language." } },
-    { id: "ebg13",
-      title: { de: "EBG13", en: "EBG13" },
-      text: { de: "Der Hint war auch ROT13. Der Hint ist immer auch ROT13.", en: "The hint was ROT13 too. The hint is always ROT13 too." },
-      hint: { de: "Gib auf. Ehrlich.", en: "Give up. Honestly." } },
-    { id: "fortytwo",
-      title: { de: "42", en: "42" },
-      text: { de: "Die Antwort auf alles. Außer auf Mystis Rätsel.", en: "The answer to everything. Except Mysti's puzzle." },
-      hint: { de: "Du weißt, welche Zahl.", en: "You know which number." } }
+  const inspect = [
+    { id: "bucket", label: T("Der verbeulte Eimer", "The dented bucket"), aside: "inspect.bucket" },
+    { id: "sign", label: T("Das schiefe Schild", "The crooked sign"), aside: "inspect.sign" },
+    { id: "toolbox", label: T("Der Werkzeugkasten", "The toolbox"), aside: "inspect.toolbox" }
   ];
 
-  /* What V-TGM says over the file. */
-  const findingsIntro = {
-    de: "Ich führe Buch über dich. Das ist buchstäblich meine Aufgabe. Hier ist die Akte.",
-    en: "I keep records on you. That is literally my function. Here is the file."
-  };
+  /* The charging night. Every moment is described in words as well as
+   * drawn, so it reads without sound and without colour. */
+  const moments = [
+    { time: "22:00", cable: "r3mi", seats: ["r3mi", "vtgm"], charge: { r3mi: 31, vtgm: 24 },
+      room: T("22:00 · Kabel bei R-3MI · V-TGM wartet auf dem zweiten Sitz · Lampe links an",
+              "22:00 · Cable at R-3MI · V-TGM waits on the second seat · left lamp on"),
+      trace: T("22:00 · Messpunkt Steckdose 1: 100 % · »voll einsatzbereit«",
+               "22:00 · Sensor outlet 1: 100% · 'fully operational'") },
+    { time: "01:30", cable: "vtgm", seats: ["vtgm", "r3mi"], charge: { r3mi: 63, vtgm: 29 },
+      room: T("01:30 · Plätze getauscht · Kabel bei V-TGM · R-3MI wartet bei 63 %",
+              "01:30 · Places swapped · Cable at V-TGM · R-3MI waits at 63%"),
+      trace: T("01:30 · Messpunkt Steckdose 1: 100 % · »voll einsatzbereit«",
+               "01:30 · Sensor outlet 1: 100% · 'fully operational'") },
+    { time: "05:52", cable: "r3mi", seats: ["r3mi", null], charge: { r3mi: 92, vtgm: 88 },
+      room: T("05:52 · Wieder getauscht · Kabel bei R-3MI · V-TGM steht, der zweite Sitz ist eingeklappt",
+              "05:52 · Swapped back · Cable at R-3MI · V-TGM is standing, the second seat is folded up"),
+      trace: T("05:52 · Messpunkt Steckdose 1: 100 % · »voll einsatzbereit«",
+               "05:52 · Sensor outlet 1: 100% · 'fully operational'") }
+  ];
 
-  return {
-    chars: chars,
-    routes: routes,
-    routeMeta: routeMeta,
+  /* The post-credits lines. Only reachable from the third receipt. */
+  const secret = [
+    T("GEMEINSAME IDENTIFIKATION BESTÄTIGT", "JOINT IDENTIFICATION CONFIRMED"),
+    T("EMPFÄNGER UNBEKANNT", "RECIPIENT UNKNOWN"),
+    T("PROJEKT KA-III", "PROJECT KA-III"),
+    T("DIE ÜBERGABE", "THE HANDOVER"),
+    T("ZUGRIFF VERWEIGERT", "ACCESS DENIED")
+  ];
+
+  /* The opening scene and the first scene of each recording. */
+  const chapters = ["o.print", "m1.photo", "m2.intro", "m3.form", "end"];
+
+  root.STORY = {
+    cast: cast,
     ui: ui,
-    nodes: nodes,
-    rankTexts: rankTexts,
-    rankComment: rankComment,
-    logTemplate: logTemplate,
-    banter: banter,
-    retakes: retakes,
-    findings: findings,
-    findingsIntro: findingsIntro,
-    GOLD: GOLD,
-    SILVER: SILVER,
-    ROUTE_MAX: ROUTE_MAX,
-    entry: { petra: "pe1", nando: "na1", mysti: "my1" }
+    scenes: scenes,
+    asides: asides,
+    inspect: inspect,
+    moments: moments,
+    secret: secret,
+    chapters: chapters,
+    entry: "o.print"
   };
-})();
+})(typeof window !== "undefined" ? window : globalThis);

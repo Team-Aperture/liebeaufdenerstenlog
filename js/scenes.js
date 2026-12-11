@@ -1,870 +1,1045 @@
 /* =====================================================================
- * scenes.js — animated backdrops, weather, particles and the stage.
+ * scenes.js — the rooms of Archive 7C, drawn on the 320x180 stage.
  *
- * One requestAnimationFrame loop drives everything. Scenes are painted
- * as layered bands with dithered seams (the cheap old trick that makes
- * a flat fill look like a gradient without leaving the pixel grid).
+ * Paper, ink and one pink lamp. Every room is painted in two halves:
+ * the parts that never move are baked once into an offscreen canvas,
+ * the rest is redrawn each frame from a view model that game.js builds
+ * out of the save (see render()). Nothing in here decides anything;
+ * it only shows what the story position says.
+ *
+ * ROOMS
+ *   archive  the records room: printer, desk, outgoing-mail tray
+ *   leak     recording 1: a rain-damaged photo, then two camera feeds
+ *   charge   recording 2: a charging station with one working outlet
+ *   form     recording 3: the form itself, the stamp field, two ink pads
+ *   secret   something that should not be watching
  * ===================================================================== */
 "use strict";
 
 window.SCENES = (function () {
-  const W = ART.VIEW_W;
-  const H = ART.VIEW_H;
-  const GROUND = 138;
+  const W = ART.VIEW_W, H = ART.VIEW_H;
+  const R = (ctx, x, y, w, h, c) => ART.rect(ctx, x, y, w, h, c);
+
+  const C = {
+    ink: "#2b1630", inkSoft: "#5a3a5e", inkBlue: "#2c3f78",
+    paper: "#f4ecd9", paperShade: "#dccfb3", paperDark: "#b9a98a", paperBack: "#e6dbc2",
+    wall0: "#1d0d1a", wall1: "#2c1428", wall2: "#3c1d36", wall3: "#4e2745",
+    pink: "#ff5d9e", pinkSoft: "#ff9ec4", pinkDim: "#a23a6b",
+    wood0: "#2d1712", wood1: "#4a281c", wood2: "#6a3c27", wood3: "#8c5536",
+    metal0: "#2a2c38", metal1: "#474b5c", metal2: "#6e7387", metal3: "#a2a8bb", metal4: "#d4d8e3",
+    red: "#e0473f", redDark: "#8f2621", green: "#2ecf62", greenDark: "#1b7a3b",
+    amber: "#ffc857", amberDark: "#a8741f", white: "#fffaf0",
+    rain: "#9fc3d6", rainHi: "#d6ecf5",
+    tile0: "#1e2d33", tile1: "#2a3d44", tile2: "#365058"
+  };
 
   /* ------------------------------------------------------------------
-   * Painting helpers
+   * Small drawing helpers
    * ------------------------------------------------------------------ */
-
-  /** Dithered seam between two colours — a checkerboard two rows tall. */
-  function dither(ctx, y, color, density) {
-    const step = density === 2 ? 2 : 3;
-    for (let x = 0; x < W; x += step) {
-      ART.rect(ctx, x + ((y % 2) ? 1 : 0), y, 1, 1, color);
+  function line(ctx, x0, y0, x1, y1, c) {
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let g = 0; g < 600; g++) {
+      R(ctx, x0, y0, 1, 1, c);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
     }
   }
 
-  function band(ctx, y0, y1, color) {
-    ART.rect(ctx, 0, y0, W, y1 - y0, color);
-  }
-
-  /** A layered sky with dithered transitions. stops: [[y, color], ...] */
-  function sky(ctx, stops) {
-    for (let i = 0; i < stops.length; i++) {
-      const y0 = stops[i][0];
-      const y1 = i + 1 < stops.length ? stops[i + 1][0] : GROUND;
-      band(ctx, y0, y1, stops[i][1]);
-      if (i > 0) {
-        dither(ctx, y0, stops[i - 1][1], 2);
-        dither(ctx, y0 + 1, stops[i - 1][1], 3);
-      }
+  function poly(ctx, x, y, pts, c, maxX) {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (maxX != null && a[0] > maxX) break;
+      line(ctx, x + a[0], y + a[1], x + Math.min(b[0], maxX == null ? b[0] : maxX), y + b[1], c);
     }
   }
 
-  /** A circle drawn on the pixel grid, one horizontal run per row. */
-  function disc(ctx, cx, cy, r, color) {
+  function disc(ctx, cx, cy, r, c) {
     for (let dy = -r; dy <= r; dy++) {
       const dx = Math.floor(Math.sqrt(r * r - dy * dy));
-      ART.rect(ctx, cx - dx, cy + dy, dx * 2 + 1, 1, color);
+      R(ctx, cx - dx, cy + dy, dx * 2 + 1, 1, c);
     }
   }
 
-  /** A sinking sun with the classic sliced-band treatment. */
-  function sun(ctx, cx, cy, r, color, sliceColor, sliceFrom) {
-    disc(ctx, cx, cy, r, color);
-    if (!sliceColor) return;
-    for (let y = cy + (sliceFrom || 0); y < cy + r; y += 5) {
-      ART.rect(ctx, cx - r, y, r * 2 + 1, 2, sliceColor);
+  function ring(ctx, cx, cy, r, c, dotted) {
+    const n = Math.max(12, Math.round(r * 6.3));
+    for (let i = 0; i < n; i++) {
+      if (dotted && i % 3 === 2) continue;
+      const a = (i / n) * Math.PI * 2;
+      R(ctx, Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1, c);
     }
   }
 
-  /**
-   * A crumbling wall with an arched doorway. Drawn rather than stored
-   * as a sprite grid so the jagged top and the arch stay crisp at any
-   * size — a hand-authored grid this big just reads as rubble soup.
-   */
-  function ruinWall(ctx, x, ground, w, h) {
-    const stone = "#6f6880", light = "#877f95", dark = "#4a4459", hole = "#251b30";
-    const notch = [0, 0, 1, 3, 2, 0, 4, 1, 0, 2, 5, 3, 1, 0, 0, 2];
+  function frame(ctx, x, y, w, h, c) {
+    R(ctx, x, y, w, 1, c); R(ctx, x, y + h - 1, w, 1, c);
+    R(ctx, x, y, 1, h, c); R(ctx, x + w - 1, y, 1, h, c);
+  }
 
-    for (let i = 0; i < w; i++) {
-      const n = notch[(i >> 1) % notch.length];
-      ART.rect(ctx, x + i, ground - h + n, 1, h - n, stone);
-    }
-    /* courses and vertical joints */
-    for (let y = ground - h + 7; y < ground; y += 7) ART.rect(ctx, x, y, w, 1, dark);
-    for (let i = 4; i < w; i += 9) ART.rect(ctx, x + i, ground - h + 7, 1, h - 7, dark);
-    ART.rect(ctx, x, ground - h + 3, 2, h - 3, light);
+  function dottedFrame(ctx, x, y, w, h, c) {
+    for (let i = 0; i < w; i += 2) { R(ctx, x + i, y, 1, 1, c); R(ctx, x + i, y + h - 1, 1, 1, c); }
+    for (let i = 0; i < h; i += 2) { R(ctx, x, y + i, 1, 1, c); R(ctx, x + w - 1, y + i, 1, 1, c); }
+  }
 
-    /* arched doorway */
-    const dw = Math.max(8, Math.round(w * 0.3));
-    const dx = x + Math.round(w * 0.36);
-    const dh = Math.round(h * 0.66);
-    const r = Math.round(dw / 2);
-    ART.rect(ctx, dx, ground - dh + r, dw, dh - r, hole);
-    for (let dy = 0; dy <= r; dy++) {
-      const o = Math.floor(Math.sqrt(r * r - dy * dy));
-      ART.rect(ctx, dx + r - o, ground - dh + r - dy, o * 2, 1, hole);
+  function dither(ctx, x, y, w, h, c, step) {
+    const s = step || 2;
+    for (let j = 0; j < h; j++) {
+      for (let i = ((y + j) % 2) * (s >> 1); i < w; i += s) R(ctx, x + i, y + j, 1, 1, c);
     }
   }
 
-  /** Chunky pixel cloud, drifting. */
-  function cloud(ctx, x, y, s, color) {
-    x = Math.round(x);
-    ART.rect(ctx, x + 2 * s, y, 6 * s, s, color);
-    ART.rect(ctx, x + s, y + s, 9 * s, s, color);
-    ART.rect(ctx, x, y + 2 * s, 12 * s, s, color);
-    ART.rect(ctx, x + s, y + 3 * s, 10 * s, s, color);
-  }
+  const wrap = (v, span) => ((v % span) + span) % span;
+  const textC = (ctx, str, cx, y, s, c) => ART.text(ctx, str, Math.round(cx - ART.textWidth(str, s) / 2), y, s, c);
 
-  function wrap(x, span) {
-    return ((x % span) + span) % span;
+  /* A pane of the old 3x5 face, word-wrapped to a width. */
+  function textBlock(ctx, str, x, y, maxW, c) {
+    const words = String(str).split(" ");
+    let row = "", yy = y;
+    words.forEach((w) => {
+      const tryRow = row ? row + " " + w : w;
+      if (ART.textWidth(tryRow, 1) > maxW && row) { ART.text(ctx, row, x, yy, 1, c); yy += 8; row = w; }
+      else row = tryRow;
+    });
+    if (row) ART.text(ctx, row, x, yy, 1, c);
+    return yy + 8;
   }
 
   /* ------------------------------------------------------------------
-   * Particles
+   * Effects: bursts and a colour wash. Nothing ambient: particles only
+   * ever exist for a second after something happened.
    * ------------------------------------------------------------------ */
   let particles = [];
-
-  function spawn(p) {
-    if (particles.length > 220) particles.shift();
-    particles.push(p);
-  }
-
-  function burstHearts(x, y, count, color) {
-    for (let i = 0; i < (count || 8); i++) {
-      spawn({
-        kind: "heart",
-        x: x + (Math.random() * 54 - 27),
-        y: y + (Math.random() * 26 - 13),
-        vx: (Math.random() - 0.5) * 26,
-        vy: -26 - Math.random() * 30,
-        life: 1.3 + Math.random() * 0.8,
-        age: 0,
-        s: Math.random() < 0.4 ? 2 : 1,
-        color: color || "#ff6ba3"
-      });
+  function burst(x, y, n, color, kind) {
+    for (let i = 0; i < (n || 10); i++) {
+      if (particles.length > 160) particles.shift();
+      const a = Math.random() * Math.PI * 2, sp = 20 + Math.random() * 46;
+      particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 12, life: 0.7 + Math.random() * 0.5,
+                       age: 0, color: color || C.amber, kind: kind || "spark" });
     }
   }
-
-  function burstSparks(x, y, count, color) {
-    for (let i = 0; i < (count || 10); i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 20 + Math.random() * 45;
-      spawn({
-        kind: "spark",
-        x: x, y: y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        life: 0.5 + Math.random() * 0.4,
-        age: 0,
-        s: 1,
-        color: color || "#ffd15c"
-      });
-    }
-  }
-
-  function confetti(count) {
-    for (let i = 0; i < (count || 40); i++) {
-      spawn({
-        kind: "confetti",
-        x: Math.random() * W,
-        y: -6 - Math.random() * 40,
-        vx: (Math.random() - 0.5) * 22,
-        vy: 26 + Math.random() * 34,
-        life: 3.4 + Math.random() * 1.6,
-        age: 0,
-        s: Math.random() < 0.35 ? 2 : 1,
-        spin: Math.random() * 6,
-        color: ["#ff5d9e", "#ffc857", "#2ecf62", "#c0322c", "#7dfab4"][i % 5]
-      });
-    }
-  }
-
-  function burstThorns(x, y) {
-    for (let i = 0; i < 14; i++) {
-      spawn({
-        kind: "spark",
-        x: x + (Math.random() * 40 - 20),
-        y: y + (Math.random() * 30 - 15),
-        vx: (Math.random() - 0.5) * 30,
-        vy: (Math.random() - 0.5) * 30,
-        life: 0.6,
-        age: 0,
-        s: 1,
-        color: Math.random() < 0.5 ? "#7a2b4a" : "#3f8f5e"
-      });
-    }
-  }
-
   function updateParticles(dt) {
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.age += dt;
-      if (p.age >= p.life) { particles.splice(i, 1); continue; }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      if (p.kind === "heart") p.vy += 12 * dt;
-      if (p.kind === "spark") { p.vy += 46 * dt; p.vx *= 0.97; }
-      if (p.kind === "confetti") {
-        p.spin += dt * 9;
-        p.vx += Math.sin(p.age * 4 + p.spin) * 26 * dt;
-      }
-    }
+    particles.forEach((p) => { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; });
+    particles = particles.filter((p) => p.age < p.life);
   }
-
   function drawParticles(ctx) {
-    for (const p of particles) {
-      const fade = 1 - p.age / p.life;
-      if (fade < 0.35 && Math.floor(p.age * 22) % 2) continue; /* flicker out */
-      if (p.kind === "heart") ART.heart(ctx, p.x, p.y, p.s, p.color);
-      else if (p.kind === "confetti") {
-        const flat = Math.abs(Math.sin(p.spin)) < 0.4;
-        ART.rect(ctx, p.x, p.y, p.s * (flat ? 3 : 1), p.s * (flat ? 1 : 3), p.color);
-      } else ART.rect(ctx, p.x, p.y, p.s, p.s, p.color);
-    }
-  }
-
-  function clearParticles() { particles = []; emotes.length = 0; }
-
-  /* ------------------------------------------------------------------
-   * Emotes — the floating symbols from the expression sheets. They are
-   * pinned to whoever triggered them and live about a second and a half.
-   * ------------------------------------------------------------------ */
-  const emotes = [];
-
-  function showEmote(who, kind) {
-    emotes.push({ who: who, kind: kind, age: 0, life: 1.7 });
-  }
-
-  function drawEmotes(ctx, scene, t) {
-    for (let i = emotes.length - 1; i >= 0; i--) {
-      const e = emotes[i];
-      if (e.age >= e.life) { emotes.splice(i, 1); continue; }
-      let x = W / 2, y = 40;
-      if (e.who === "r3mi" || e.who === "vtgm") {
-        const m = UNIT_MARKS[e.who];
-        x = m[0] + HOSTS.size(e.who).w * m[2] * 0.5;
-        y = m[1] - HOSTS.size(e.who).h * m[2] - 6;
-      } else {
-        const stage = STAGE[scene];
-        let mark = null;
-        if (stage) {
-          if (e.who === "you" && stage.you) mark = [stage.you[0], stage.you[1], stage.you[2], "you"];
-          else if (stage.date && stage.date[0] === e.who) mark = [stage.date[1], stage.date[2], stage.date[3], e.who];
-          else if (stage.extras) {
-            const hitList = stage.extras.filter((x2) => x2[0] === e.who);
-            if (hitList.length) mark = [hitList[0][1], hitList[0][2], hitList[0][3], e.who];
-          }
-        }
-        if (mark) {
-          const def = ART.sprites[mark[3]];
-          x = mark[0] + (def ? def.w : 16) * mark[2] * 0.5;
-          y = mark[1] - (def ? def.h : 24) * mark[2] - 6;
-        }
-      }
-      HOSTS.emote(ctx, e.kind, x, y, 2, e.age, null);
-    }
-  }
-
-  function updateEmotes(dt) {
-    for (const e of emotes) e.age += dt;
-  }
-
-  /* ------------------------------------------------------------------
-   * Weather: drawn procedurally from time so it never allocates.
-   * ------------------------------------------------------------------ */
-  function rain(ctx, t, strength) {
-    const drops = strength || 70;
-    for (let i = 0; i < drops; i++) {
-      const seed = i * 97.13;
-      const x = wrap(seed * 3.7 + t * 26, W + 40) - 20;
-      const y = wrap(seed * 7.3 + t * 190 + (i % 3) * 40, H + 30) - 10;
-      ART.rect(ctx, x, y, 1, 3, i % 5 === 0 ? "#cfe6ef" : "#8fb6c9");
-    }
-    /* splashes: each one is a drop's landing, phased off the same seed */
-    for (let i = 0; i < 22; i++) {
-      const seed = i * 53.7;
-      const x = wrap(seed * 11.3, W);
-      const phase = (t * 2.1 + seed * 0.37) % 1;
-      const gy = 150 + ((i * 7) % 26);
-      if (phase > 0.72) {
-        const k = (phase - 0.72) / 0.28;
-        const spread = Math.round(k * 3);
-        ART.rect(ctx, x - spread, gy, 1, 1, "#bcd9e6");
-        ART.rect(ctx, x + spread, gy, 1, 1, "#bcd9e6");
-        if (k < 0.5) ART.rect(ctx, x, gy - 1, 1, 1, "#e4f2f8");
-      }
-    }
-  }
-
-  /** Slow motes drifting through a shaft of light. */
-  function motes(ctx, t, tint) {
-    for (let i = 0; i < 22; i++) {
-      const seed = i * 27.31;
-      const x = wrap(seed * 13.7 + Math.sin(t * 0.35 + i) * 9, W);
-      const y = wrap(seed * 7.9 - t * 5, H - 40) + 12;
-      const on = Math.sin(t * 1.4 + i * 2.1) > -0.2;
-      if (on) ART.rect(ctx, x, y, 1, 1, tint || "#fff4cf");
-    }
-  }
-
-  function fireflies(ctx, t) {
-    for (let i = 0; i < 16; i++) {
-      const seed = i * 31.7;
-      const x = 20 + wrap(seed * 11 + Math.sin(t * 0.6 + i) * 14, W - 40);
-      const y = 70 + Math.sin(t * 0.9 + seed) * 22 + (i % 4) * 12;
-      const on = (Math.sin(t * 3 + i * 1.7) + 1) / 2;
-      if (on > 0.55) ART.rect(ctx, x, y, 1, 1, "#ffe9a8");
-      if (on > 0.85) ART.rect(ctx, x, y, 2, 2, "#fff6cf");
-    }
-  }
-
-  function leaves(ctx, t) {
-    for (let i = 0; i < 12; i++) {
-      const seed = i * 53.1;
-      const x = wrap(seed * 5.3 + t * 9 + Math.sin(t * 1.3 + i) * 10, W + 20) - 10;
-      const y = wrap(seed * 9.1 + t * 15, H - 30);
-      ART.rect(ctx, x, y, 2, 1, i % 2 ? "#c98b3f" : "#8f6b2c");
-    }
-  }
-
-  function stars(ctx, t) {
-    for (let i = 0; i < 40; i++) {
-      const seed = i * 17.3;
-      const x = wrap(seed * 13.7, W);
-      const y = wrap(seed * 5.1, 96);
-      const tw = Math.sin(t * 2 + i) > 0.2;
-      if (tw) ART.rect(ctx, x, y, 1, 1, i % 7 ? "#fdf3ff" : "#ffd7ea");
-    }
-  }
-
-  /* ------------------------------------------------------------------
-   * Backdrops
-   * ------------------------------------------------------------------ */
-
-  /* ------------------------------------------------------------------
-   * Backdrops
-   *
-   * Each one is split in two. The static half — sky, hills, skylines,
-   * buildings, trees — is painted once into an offscreen canvas and
-   * blitted every frame; only the moving half is redrawn. A city
-   * skyline alone is several hundred fillRects, and repainting all of
-   * that sixty times a second is the difference between a phone that
-   * lasts a cache round and one that does not.
-   * ------------------------------------------------------------------ */
-
-  const STATIC = {
-    event: function (ctx) {
-      sky(ctx, [[0, "#7ec8e8"], [44, "#a3dcee"], [86, "#cdeef5"]]);
-      for (let x = 0; x < W; x++) {
-        const h = 104 + Math.sin(x * 0.03) * 6 + Math.sin(x * 0.011) * 4;
-        ART.rect(ctx, x, h, 1, GROUND - h, "#6aa85f");
-      }
-      band(ctx, GROUND, H, "#5b9a52");
-      dither(ctx, GROUND, "#6aa85f", 2);
-      ART.rect(ctx, 0, 158, W, 22, "#b79a68");
-      dither(ctx, 158, "#5b9a52", 2);
-      ART.sprite(ctx, "tent", 12, 92, { scale: 2 });
-      ART.sprite(ctx, "pine", 246, 82, { scale: 2 });
-      ART.sprite(ctx, "bush", 214, 128, { scale: 1 });
-      ART.sprite(ctx, "bush", 118, 132, { scale: 1 });
-    },
-
-    forest: function (ctx) {
-      sky(ctx, [[0, "#8fd0dd"], [40, "#b6e2e2"], [80, "#d8f0e4"]]);
-      /* Two receding walls of conifers. Each tree is a stepped triangle,
-       * which reads as a treeline rather than as a picket fence. */
-      function treeline(x0, spacing, topBase, jitter, halfWidth, color) {
-        for (let x = x0; x < W + spacing; x += spacing) {
-          const top = topBase + ((x * 7) % jitter);
-          for (let y = top; y < GROUND; y += 2) {
-            const grow = Math.min(halfWidth, ((y - top) / 2) + 1);
-            ART.rect(ctx, x - grow, y, grow * 2, 2, color);
-          }
-        }
-      }
-      treeline(-6, 13, 60, 11, 7, "#2a5f45");
-      treeline(-12, 19, 76, 9, 10, "#356f4e");
-      band(ctx, GROUND, H, "#41894f");
-      dither(ctx, GROUND, "#356f4e", 2);
-      ART.rect(ctx, 0, 162, W, 18, "#347042");
-      ART.sprite(ctx, "oak", 8, 66, { scale: 2 });
-      ART.sprite(ctx, "pine", 268, 74, { scale: 2 });
-      ART.sprite(ctx, "pine", 234, 96, { scale: 1 });
-      ART.sprite(ctx, "bush", 96, 140, { scale: 1 });
-      ART.sprite(ctx, "bush", 190, 144, { scale: 1 });
-    },
-
-    city: function (ctx) {
-      sky(ctx, [[0, "#2b2140"], [40, "#4a2f52"], [78, "#7a4361"]]);
-      /* Windows that flicker are noted here and repainted per frame;
-       * the other few hundred are baked. */
-      const flickers = [];
-      for (let x = -20; x < W + 20; x += 34) {
-        const h = 58 + ((x * 13) % 26);
-        ART.rect(ctx, x, h, 30, GROUND - h, "#3a2b4d");
-        for (let wy = h + 6; wy < GROUND - 6; wy += 9) {
-          for (let wx = x + 4; wx < x + 26; wx += 8) {
-            const lit = ((wx * 7 + wy * 13) % 11) > 5;
-            ART.rect(ctx, wx, wy, 3, 4, lit ? "#ffd98f" : "#2c2039");
-            if (!lit && (wx + wy) % 17 === 0) flickers.push([wx, wy]);
-          }
-        }
-      }
-      for (let x = -14; x < W + 20; x += 46) {
-        const h = 86 + ((x * 7) % 14);
-        ART.rect(ctx, x, h, 40, GROUND - h, "#4b3960");
-        for (let wy = h + 6; wy < GROUND - 4; wy += 10) {
-          for (let wx = x + 5; wx < x + 34; wx += 9) {
-            ART.rect(ctx, wx, wy, 4, 5, ((wx * 3 + wy) % 7) > 3 ? "#ffe6ad" : "#3a2b4d");
-          }
-        }
-      }
-      band(ctx, GROUND, H, "#4f4a58");
-      dither(ctx, GROUND, "#4b3960", 2);
-      ART.rect(ctx, 0, 158, W, 22, "#3f3a49");
-      for (let x = 4; x < W; x += 16) ART.rect(ctx, x, 158, 10, 1, "#59535f");
-      ART.sprite(ctx, "lamppost", 44, 88, { scale: 1 });
-      ART.sprite(ctx, "lamppost", 262, 88, { scale: 1 });
-      ART.sprite(ctx, "signpost", 148, 96, { scale: 1 });
-      return { flickers: flickers };
-    },
-
-    ruins: function (ctx) {
-      sky(ctx, [[0, "#43305f"], [34, "#7e4a6a"], [66, "#c4707a"], [96, "#e9a173"]]);
-      sun(ctx, 238, 100, 20, "#ffd88a", "#c4707a", 2);
-      for (let x = 0; x < W; x++) {
-        const h = 112 + Math.sin(x * 0.02 + 1.2) * 7;
-        ART.rect(ctx, x, h, 1, GROUND - h, "#5b4470");
-      }
-      band(ctx, GROUND, H, "#4a3a5e");
-      dither(ctx, GROUND, "#5b4470", 2);
-      ART.rect(ctx, 0, 164, W, 16, "#3e3050");
-      ruinWall(ctx, 244, GROUND + 20, 72, 74);
-      ruinWall(ctx, 112, GROUND + 12, 44, 30);
-      ART.sprite(ctx, "pine", 6, 90, { scale: 2 });
-      ART.sprite(ctx, "bush", 176, 146, { scale: 1 });
-      ART.sprite(ctx, "bush", 84, 150, { scale: 1 });
-    },
-
-    finale: function (ctx) {
-      sky(ctx, [[0, "#3a2258"], [26, "#8b3c74"], [56, "#d95f7d"], [88, "#ffab77"]]);
-      sun(ctx, 160, 104, 30, "#ffe28f", "#d95f7d", 4);
-      for (let x = 0; x < W; x++) {
-        const h = 116 + Math.sin(x * 0.017 + 0.4) * 8;
-        ART.rect(ctx, x, h, 1, GROUND - h, "#6b3b63");
-      }
-      band(ctx, GROUND, H, "#4b2b4d");
-      dither(ctx, GROUND, "#6b3b63", 2);
-      ART.rect(ctx, 0, 164, W, 16, "#3d2340");
-      ART.sprite(ctx, "pine", 4, 92, { scale: 2 });
-      ART.sprite(ctx, "pine", 288, 96, { scale: 2 });
-    },
-
-    title: function (ctx) {
-      sky(ctx, [[0, "#33174a"], [30, "#6d2a63"], [62, "#b23f70"], [92, "#e86a86"]]);
-      sun(ctx, 160, 96, 34, "#ffd98f", "#b23f70", -14);
-      for (let x = 0; x < W; x++) {
-        const h = 124 + Math.sin(x * 0.02) * 5;
-        ART.rect(ctx, x, h, 1, H - h, "#3b1d43");
-      }
-      /* grid floor running to the horizon */
-      for (let i = 1; i < 9; i++) {
-        const y = 130 + i * i * 0.8;
-        ART.rect(ctx, 0, y, W, 1, "#7a3a6b");
-      }
-      for (let i = -8; i <= 8; i++) {
-        ctx.strokeStyle = "#7a3a6b";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(W / 2 + i * 6, 130);
-        ctx.lineTo(W / 2 + i * 40, H);
-        ctx.stroke();
-      }
-    }
-  };
-
-  const DYNAMIC = {
-    event: function (ctx, t) {
-      cloud(ctx, wrap(t * 5, W + 120) - 60, 16, 2, "#ffffff");
-      cloud(ctx, wrap(t * 3.2 + 180, W + 120) - 60, 38, 1, "#f2fbff");
-      cloud(ctx, wrap(t * 4.1 + 90, W + 120) - 60, 26, 1, "#ffffff");
-      for (let i = 0; i < 14; i++) {
-        const x = 80 + i * 14;
-        const y = 60 + Math.sin(i * 0.8) * 4 + Math.sin(t * 1.6 + i * 0.5) * 1;
-        ART.rect(ctx, x, y, 12, 1, "#4a2c46");
-        ART.heart(ctx, x + 3, y + 2, 1, i % 2 ? "#ff8ab5" : "#ffd15c");
-      }
-    },
-
-    forest: function (ctx, t, weather) {
-      /* shafts of light through the canopy */
-      ctx.save();
-      ctx.globalAlpha = 0.09 + Math.sin(t * 0.7) * 0.02;
-      ctx.fillStyle = "#ffffff";
-      for (let i = 0; i < 4; i++) {
-        ctx.beginPath();
-        ctx.moveTo(40 + i * 70, 0);
-        ctx.lineTo(64 + i * 70, 0);
-        ctx.lineTo(40 + i * 70, GROUND);
-        ctx.lineTo(24 + i * 70, GROUND);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      if (weather === "rain") {
-        ctx.save();
-        ctx.globalAlpha = 0.25;
-        band(ctx, 0, H, "#2f4a63");
-        ctx.restore();
-        rain(ctx, t, 80);
-      } else {
-        leaves(ctx, t);
-        motes(ctx, t, "#fff4cf");
-      }
-    },
-
-    city: function (ctx, t, weather, extra) {
-      stars(ctx, t);
-      if (extra && Math.sin(t * 4) > 0) {
-        for (const [wx, wy] of extra.flickers) {
-          ART.rect(ctx, wx, wy, 3, 4, "#ffd98f");
-        }
-      }
-      /* pools of lamplight */
-      ctx.save();
-      ctx.globalAlpha = 0.14 + Math.sin(t * 5.5) * 0.015;
-      ctx.fillStyle = "#ffe9a8";
-      for (const lx of [49, 267]) {
-        ctx.beginPath();
-        ctx.moveTo(lx, 92);
-        ctx.lineTo(lx + 26, GROUND + 24);
-        ctx.lineTo(lx - 26, GROUND + 24);
-        ctx.fill();
-      }
-      ctx.restore();
-    },
-
-    ruins: function (ctx, t) {
-      fireflies(ctx, t);
-      /* bats, because a ruin without bats is just masonry */
-      for (let i = 0; i < 3; i++) {
-        const x = wrap(t * 22 + i * 110, W + 40) - 20;
-        const y = 34 + Math.sin(t * 3 + i * 2) * 8;
-        const flap = Math.sin(t * 14 + i) > 0 ? 1 : 0;
-        ART.rect(ctx, x, y, 2, 1, "#2b1630");
-        ART.rect(ctx, x - 2, y - flap, 2, 1, "#2b1630");
-        ART.rect(ctx, x + 2, y - flap, 2, 1, "#2b1630");
-      }
-    },
-
-    finale: function (ctx, t) {
-      for (let i = 0; i < 10; i++) {
-        const seed = i * 41.3;
-        const x = wrap(seed * 7.7 + Math.sin(t * 0.8 + i) * 12, W);
-        const y = wrap(seed * 5.3 - t * 11, H - 40) + 8;
-        ART.heart(ctx, x, y, i % 3 === 0 ? 2 : 1, i % 2 ? "#ffc2d6" : "#ff8ab5");
-      }
-    },
-
-    title: function (ctx, t) {
-      stars(ctx, t);
-      for (let i = 0; i < 8; i++) {
-        const seed = i * 61.7;
-        const x = wrap(seed * 9.1 + Math.sin(t + i) * 9, W);
-        const y = wrap(seed * 3.7 - t * 8, 120) + 6;
-        ART.heart(ctx, x, y, i % 3 === 0 ? 2 : 1, "#ff8ab5");
-      }
-    }
-  };
-
-  /* Baked static layers, built on first use and kept for the session. */
-  const baked = {};
-
-  function bakedLayer(scene) {
-    if (baked[scene]) return baked[scene];
-    const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
-    const g = c.getContext("2d");
-    g.imageSmoothingEnabled = false;
-    const extra = STATIC[scene](g) || null;
-    baked[scene] = { canvas: c, extra: extra };
-    return baked[scene];
-  }
-
-  function backdrop(ctx, scene, t, weather) {
-    const key = STATIC[scene] ? scene : "event";
-    const layer = bakedLayer(key);
-    ctx.drawImage(layer.canvas, 0, 0);
-    DYNAMIC[key](ctx, t, weather, layer.extra);
-  }
-
-  /* ------------------------------------------------------------------
-   * Actors: who stands where, in which scene.
-   * ------------------------------------------------------------------ */
-  /* [x, footY, scale] — footY is where the boots meet the ground.
-   * The two units stand nearer the camera at the bottom corners, half
-   * out of frame, which frames the scene and keeps the middle clear. */
-  const STAGE = {
-    event:  { you: [62, 150, 3], extras: [["petra", 176, 150, 3], ["nando", 236, 150, 2]] },
-    forest: { you: [62, 150, 3], date: ["petra", 186, 150, 3] },
-    city:   { you: [62, 150, 3], date: ["nando", 196, 150, 2] },
-    ruins:  { you: [62, 150, 3], date: ["mysti", 186, 150, 3] },
-    finale: {
-      you: [40, 148, 3],
-      extras: [["petra", 108, 148, 3], ["nando", 166, 148, 2], ["mysti", 208, 148, 3]]
-    }
-  };
-
-  /* Where R-3MI and V-TGM stand, per scene. */
-  const UNIT_MARKS = { r3mi: [-8, 179, 2], vtgm: [268, 181, 2] };
-
-  /* ------------------------------------------------------------------
-   * Actor animation: a hop when something goes well, a recoil when it
-   * does not, and a slide-in when a character first appears.
-   * ------------------------------------------------------------------ */
-  const actorAnim = {};
-
-  const animFor = (name) => (actorAnim[name] ||
-    (actorAnim[name] = { hop: 0, recoil: 0, enter: 0, fidget: Math.random() * 6 }));
-
-  function react(name, kind) {
-    const a = animFor(name);
-    if (kind === "recoil") a.recoil = 1;
-    else a.hop = 1;
-  }
-
-  function enter(name) { animFor(name).enter = 1; }
-
-  function updateActors(dt) {
-    for (const k of Object.keys(actorAnim)) {
-      const a = actorAnim[k];
-      a.hop = Math.max(0, a.hop - dt * 2.2);
-      a.recoil = Math.max(0, a.recoil - dt * 3);
-      a.enter = Math.max(0, a.enter - dt * 1.8);
-      a.fidget += dt;
-    }
-  }
-
-  /** Feet-anchored draw so a scale-2 Nando still stands on the ground. */
-  function actor(ctx, name, x, footY, scale, t, opts) {
-    const o = opts || {};
-    const def = ART.sprites[name];
-    if (!def) return;
-    const a = animFor(name);
-
-    /* a squashed-then-airborne hop, not a plain sine */
-    const hop = a.hop > 0 ? Math.sin(a.hop * Math.PI) * 6 * scale * 0.5 : 0;
-    const recoil = a.recoil > 0 ? Math.sin(a.recoil * Math.PI * 2) * 2 * scale : 0;
-    /* every so often, glance around */
-    const glance = Math.sin(a.fidget * 0.7) > 0.985 ? 1 : 0;
-
-    if (a.enter > 0) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (1 - a.enter) * 2.2);
-    }
-    x += (o.flip ? 1 : -1) * a.enter * a.enter * 26 + recoil;
-
-    const bob = Math.round(Math.sin(t * 1.8 + (o.phase || 0)) * 1 - hop + glance);
-    const y = footY - def.h * scale + bob;
-    /* contact shadow keeps them from floating */
-    ctx.save();
-    ctx.globalAlpha = 0.22;
-    ART.rect(ctx, x + scale, footY - scale, (def.w - 2) * scale, scale, "#1a0f22");
-    ctx.restore();
-
-    const blinkCycle = (t * 1000 + (o.phase || 0) * 900) % 3800;
-    ART.sprite(ctx, name, x, y, {
-      scale: scale,
-      flip: o.flip,
-      blink: blinkCycle < 130,
-      talk: o.talking ? Math.floor(t * 8) % 2 === 0 : false,
-      alpha: o.alpha
-    });
-    if (a.enter > 0) ctx.restore();
-    return { x: x, y: y, w: def.w * scale, h: def.h * scale };
-  }
-
-  function props(ctx, scene, t) {
-    const wob = Math.round(Math.sin(t * 2.2) * 1);
-    if (scene === "forest") ART.sprite(ctx, "petling", 268, 126 + wob, { scale: 2 });
-    if (scene === "city")   ART.sprite(ctx, "magnet", 264, 134 + wob, { scale: 2 });
-    if (scene === "ruins")  ART.sprite(ctx, "notebook", 154, 134 + wob, { scale: 2 });
-    if (scene === "event" || scene === "finale") {
-      ART.sprite(ctx, "ammocan", 292, 142 + wob, { scale: 1 });
-    }
-    /* You always have the GPSr out. Obviously. */
-    const s = STAGE[scene] && STAGE[scene].you;
-    if (s) ART.sprite(ctx, "gpsr", s[0] + 44, s[1] - 46 + wob, { scale: 2 });
-  }
-
-  /**
-   * The two units of the facility, standing in the near foreground.
-   * Whichever one is speaking leans in a little and gets its emote.
-   */
-  function units(ctx, t, o) {
-    const speaking = o.speaker;
-    ["r3mi", "vtgm"].forEach((who) => {
-      const m = UNIT_MARKS[who];
-      const talking = speaking === who || speaking === "units";
-      const lean = talking ? 3 : 0;
-      const dir = who === "r3mi" ? 1 : -1;
-      const box = HOSTS.draw(ctx, who, m[0] + lean * dir, m[1], m[2], {
-        t: t,
-        talking: talking,
-        expr: o[who + "Expr"],
-        pose: o[who + "Pose"]
-      });
-      /* A nameplate for whoever is talking, pinned to its own screen
-       * edge rather than centred on the unit — centred plates drift
-       * over whoever happens to be standing behind them. */
-      if (talking) {
-        const label = who === "r3mi" ? "R-3MI" : "V-TGM";
-        const wdt = ART.textWidth(label, 1) + 7;
-        const lx = who === "r3mi" ? 3 : W - wdt - 3;
-        const ly = m[1] - HOSTS.size(who).h * m[2] - 12;
-        ART.rect(ctx, lx, ly, wdt, 10, "#0e0b14dd");
-        ART.rect(ctx, lx, ly + 9, wdt, 1,
-                 who === "r3mi" ? HOSTS.PAL.r3mi.accent : HOSTS.PAL.vtgm.accent);
-        ART.text(ctx, label, lx + 3, ly + 3, 1,
-                 who === "r3mi" ? HOSTS.PAL.r3mi.eye : HOSTS.PAL.vtgm.eye);
-      }
+    particles.forEach((p) => {
+      if (p.kind === "crumb") R(ctx, p.x, p.y, 1, 1, p.color);
+      else if (p.kind === "drop") R(ctx, p.x, p.y, 1, 2, p.color);
+      else { R(ctx, p.x, p.y, 1, 1, p.color); if (p.age < p.life * 0.4) R(ctx, p.x - 1, p.y, 3, 1, p.color); }
     });
   }
 
-  /* ------------------------------------------------------------------
-   * Public render entry point
-   * ------------------------------------------------------------------ */
-  /* ------------------------------------------------------------------
-   * Transitions. A block dissolve: each 8x8 cell has a fixed threshold,
-   * so cells wink out and back in a stable scatter rather than a sweep.
-   * ------------------------------------------------------------------ */
-  const CELL = 8;
-  const COLS = Math.ceil(W / CELL), ROWS = Math.ceil(H / CELL);
-  const cellOrder = [];
-  for (let cy = 0; cy < ROWS; cy++) {
-    for (let cx = 0; cx < COLS; cx++) {
-      /* diagonal bias plus a stable jitter, so it reads as a wipe with
-         a bit of grit rather than as pure noise */
-      const diag = (cx + cy) / (COLS + ROWS);
-      const jitter = (((cx * 73 + cy * 151) % 97) / 97) * 0.45;
-      cellOrder.push(Math.min(1, diag * 0.7 + jitter));
-    }
+  let flash = { a: 0, color: "#ffffff" };
+  function setFlash(color, a) { flash = { a: a || 0.6, color: color || "#ffffff" }; }
+
+  /* Block dissolve between rooms. */
+  const CELL = 8, COLS = W / CELL, ROWS = Math.ceil(H / CELL);
+  const order = [];
+  for (let cy = 0; cy < ROWS; cy++) for (let cx = 0; cx < COLS; cx++) {
+    order.push(Math.min(1, ((cx + cy) / (COLS + ROWS)) * 0.7 + (((cx * 73 + cy * 151) % 97) / 97) * 0.45));
   }
-
-  let trans = { active: false, k: 0, dir: 1, onSwap: null, swapped: false };
-
-  function beginTransition(onSwap) {
-    trans = { active: true, k: 0, dir: 1, onSwap: onSwap || null, swapped: false };
-  }
-
+  let trans = { active: false, k: 0, dir: 1, onSwap: null };
+  function beginTransition(onSwap) { trans = { active: true, k: 0, dir: 1, onSwap: onSwap }; }
   function updateTransition(dt) {
     if (!trans.active) return;
-    /* dir carries the sign — without it the cover-up never uncovers. */
-    trans.k += dt * (trans.dir > 0 ? 3.2 : -2.4);
+    trans.k += dt * (trans.dir > 0 ? 3.4 : -2.6);
     if (trans.dir > 0 && trans.k >= 1) {
-      trans.k = 1;
-      trans.dir = -1;
-      if (trans.onSwap && !trans.swapped) { trans.swapped = true; trans.onSwap(); }
-    } else if (trans.dir < 0 && trans.k <= 0) {
-      trans.k = 0;
-      trans.active = false;
-    }
+      trans.k = 1; trans.dir = -1;
+      const f = trans.onSwap; trans.onSwap = null; if (f) f();
+    } else if (trans.dir < 0 && trans.k <= 0) { trans.k = 0; trans.active = false; }
   }
-
   function drawTransition(ctx) {
     if (!trans.active) return;
     let i = 0;
-    for (let cy = 0; cy < ROWS; cy++) {
-      for (let cx = 0; cx < COLS; cx++, i++) {
-        if (cellOrder[i] < trans.k) {
-          ART.rect(ctx, cx * CELL, cy * CELL, CELL, CELL, "#160b1c");
+    for (let cy = 0; cy < ROWS; cy++) for (let cx = 0; cx < COLS; cx++, i++) {
+      if (order[i] < trans.k) R(ctx, cx * CELL, cy * CELL, CELL, CELL, "#12080f");
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * Baked layers
+   * ------------------------------------------------------------------ */
+  const baked = {};
+  function bake(key, paint) {
+    if (baked[key]) return baked[key];
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    paint(g);
+    baked[key] = c;
+    return c;
+  }
+
+  /* ------------------------------------------------------------------
+   * The units
+   * ------------------------------------------------------------------ */
+  function unit(ctx, vm, who, x, foot, scale) {
+    const p = (vm.poses && vm.poses[who]) || "neutral/idle";
+    const parts = p.split("/");
+    HOSTS.set(who, parts[0], parts[1]);
+    return HOSTS.draw(ctx, who, x, foot, scale, { t: vm.t, talking: vm.speaker === who && vm.typing });
+  }
+
+  /* ------------------------------------------------------------------
+   * The form. Drawn the same way on the archive desk and in recording 3.
+   * ------------------------------------------------------------------ */
+  const SIG_R = [[0, 8], [3, 2], [5, 9], [8, 3], [10, 8], [12, 4], [15, 9], [17, 2], [19, 8], [22, 5], [26, 6], [30, 4], [34, 6]];
+  const SIG_R2 = [[2, 11], [33, 10]];
+  const SIG_V = [[0, 9], [4, 1], [7, 9], [10, 3], [13, 9], [15, 5], [20, 5], [22, 1], [24, 9], [28, 6], [33, 6]];
+
+  function signature(ctx, who, x, y, maxX, fade) {
+    const c = who === "r3mi" ? (fade ? "#8ad6a3" : C.greenDark) : (fade ? "#e9a29c" : C.redDark);
+    if (who === "r3mi") { poly(ctx, x, y, SIG_R, c, maxX); poly(ctx, x, y, SIG_R2, c, maxX); }
+    else poly(ctx, x, y, SIG_V, c, maxX);
+  }
+
+  function crumbs(ctx, x, y, n) {
+    for (let i = 0; i < n; i++) {
+      R(ctx, x + ((i * 7) % 34), y + 3 + ((i * 5) % 9), 1 + (i % 2), 1, i % 3 ? "#c9b9c6" : "#e7c3d4");
+    }
+  }
+
+  function witnessMark(ctx, who, x, y) {
+    const c = who === "r3mi" ? C.greenDark : C.redDark;
+    ring(ctx, x + 7, y + 7, 6, c);
+    ring(ctx, x + 7, y + 7, 4, c, true);
+    ART.text(ctx, who === "r3mi" ? "R" : "V", x + 6, y + 5, 1, c);
+  }
+
+  /**
+   * One copy of the maintenance log.
+   *   opts: { lang, sig, view, fx, stampsField: fn | null, small }
+   */
+  function formSheet(ctx, x, y, w, h, o) {
+    const v = o.view || {};
+    const fx = o.fx || {};
+    const L = o.lang === "en";
+    const light = v.light ? 1 : 0;
+
+    /* paper with a soft shadow */
+    R(ctx, x + 3, y + 3, w, h, "#00000055");
+    R(ctx, x, y, w, h, light ? "#fffbe8" : C.paper);
+    R(ctx, x, y + h - 3, w, 3, C.paperShade);
+    R(ctx, x + w - 2, y, 2, h, C.paperShade);
+    if (light) { dither(ctx, x + 2, y + 2, w - 4, h - 4, "#fff3b0", 4); }
+
+    /* header */
+    ART.text(ctx, L ? "MAINTENANCE LOG" : "WARTUNGSPROTOKOLL", x + 6, y + 6, 1, C.inkSoft);
+    ART.text(ctx, "7C-0001", x + w - 6 - ART.textWidth("7C-0001", 1), y + 6, 1, C.inkSoft);
+    R(ctx, x + 6, y + 13, w - 12, 1, C.paperDark);
+    for (let i = 0; i < 3; i++) R(ctx, x + 6, y + 17 + i * 4, (w - 12) * (0.9 - i * 0.18), 1, C.paperDark);
+
+    /* the field */
+    const fy = y + 32, fh = h - 62, fx0 = x + 10, fw = w - 20;
+    ART.text(ctx, L ? "RESPONSIBLE UNIT" : "VERANTWORTLICHE EINHEIT", fx0, fy - 7, 1, C.ink);
+    frame(ctx, fx0, fy, fw, fh, C.ink);
+    const resp = v.joint ? 1 : v.resp != null ? v.resp : 2;
+    ART.text(ctx, (L ? "COUNT " : "ANZAHL ") + resp, x + w - 10 - ART.textWidth((L ? "COUNT " : "ANZAHL ") + resp, 1), fy + fh + 4, 1,
+             resp === 1 ? C.greenDark : C.redDark);
+
+    const sx = fx0 + Math.round(fw / 2) - 38, sy = fy + Math.round(fh / 2) - 6;
+    if (o.stampsField) {
+      o.stampsField(ctx, fx0, fy, fw, fh);
+    } else if (v.joint) {
+      const big = fh >= 50;
+      if (big) EMBLEM.draw(ctx, fx0 + (fw >> 1) - 23, fy + (fh >> 1) - 23, {});
+      else EMBLEM.draw(ctx, fx0 + (fw >> 1) - 7, fy + (fh >> 1) - 7, { variant: "badge" });
+    } else {
+      /* the two signatures on the one line */
+      R(ctx, fx0 + 6, sy + 12, fw - 12, 1, C.paperDark);
+      const sig = o.sig;
+      const eraseP = fx.erase == null ? 1 : fx.erase;
+      const zero = v.resp === 0 && !sig;
+      const drawSig = (who, xx) => {
+        const erased = sig && sig !== "fold" && sig !== who;
+        if (!erased) { signature(ctx, who, xx, sy, null, zero); return; }
+        if (eraseP < 1) {
+          signature(ctx, who, xx, sy, 34 - Math.round(34 * eraseP), false);
+          const ex = xx + 34 - Math.round(34 * eraseP);
+          R(ctx, ex - 2, sy - 3, 7, 14, "#f2a7c3"); R(ctx, ex - 2, sy - 3, 7, 4, "#5a6bb0");
+        }
+        crumbs(ctx, xx, sy, Math.round(14 * eraseP));
+      };
+      drawSig("r3mi", sx);
+      drawSig("vtgm", sx + 42);
+    }
+
+    /* the witness box */
+    if (!o.small) {
+      const wx = x + 8, wy = y + h - 24;
+      ART.text(ctx, L ? "WITNESS" : "ZEUGE", wx, wy, 1, C.inkSoft);
+      frame(ctx, wx + 34, wy - 4, 18, 18, C.paperDark);
+      if (v.witness && (o.sig === "r3mi" || o.sig === "vtgm")) {
+        witnessMark(ctx, o.sig === "r3mi" ? "vtgm" : "r3mi", wx + 36, wy - 2);
+      }
+    }
+
+    /* the folded margin, and what is on its back */
+    if (v.fold && o.sig === "fold") {
+      const p = fx.fold == null ? 1 : fx.fold;
+      const fw2 = Math.round((w * 0.62) * p);
+      const flapX = x + w - fw2;
+      R(ctx, flapX, y + 26, fw2, h - 46, light ? "#f6eecf" : C.paperBack);
+      R(ctx, flapX, y + 26, 1, h - 46, C.paperDark);
+      R(ctx, flapX + 1, y + 26, 1, h - 46, "#ffffff");
+      dither(ctx, flapX + 2, y + 26, Math.min(6, fw2 - 2), h - 46, C.paperShade, 2);
+      if (v.oldStamp && p >= 1) {
+        const cx = flapX + Math.round(fw2 / 2), cy = y + 26 + Math.round((h - 46) / 2);
+        ring(ctx, cx, cy, 15, light ? "#b68fb0" : "#cbb4c4", true);
+        ring(ctx, cx, cy, 13, light ? "#b68fb0" : "#d6c4cf");
+      }
+      if (light) {
+        /* backlit: both signatures show through, inside the old ring */
+        const cx = x + Math.round(w / 2), cy = fy + Math.round(fh / 2);
+        ring(ctx, cx, cy, 16, "#c89ab9", true);
+        poly(ctx, cx - 15, cy - 5, SIG_V.map((p2) => [p2[0] * 0.42, p2[1]]), "#e3928b");
+        poly(ctx, cx + 1, cy - 5, SIG_R.map((p2) => [p2[0] * 0.42, p2[1]]), "#73c48f");
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * ARCHIVE
+   * ------------------------------------------------------------------ */
+  function paintArchive(g) {
+    /* wall, lit pink from above */
+    R(g, 0, 0, W, 140, C.wall1);
+    R(g, 0, 0, W, 8, C.wall0);
+    dither(g, 0, 8, W, 6, C.wall0, 3);
+    for (let y = 18; y < 140; y += 30) dither(g, 0, y, W, 1, C.wall2, 4);
+    /* glow pool behind the desk */
+    for (let r = 70; r > 20; r -= 10) dither(g, 160 - r, 40 + (70 - r) / 2, r * 2, 90 - (70 - r), r > 50 ? C.wall2 : C.wall3, 3);
+
+    /* shelves of boxes */
+    const shelf = (y, from, to) => {
+      R(g, from, y, to - from, 3, C.wood2); R(g, from, y + 3, to - from, 1, C.wood0);
+      let x = from + 2, i = 0;
+      while (x < to - 10) {
+        const bw = 9 + ((i * 7) % 6), bh = 14 + ((i * 5) % 6);
+        const col = ["#5b3448", "#4a2f4f", "#6b3c3c", "#3f3555", "#5a4140"][i % 5];
+        R(g, x, y - bh, bw, bh, col);
+        R(g, x, y - bh, bw, 1, "#8a5b70");
+        R(g, x + 2, y - bh + 4, bw - 4, 3, "#d8c7b5");
+        x += bw + 1; i++;
+      }
+    };
+    [[44, 4, 82], [78, 4, 82], [112, 4, 82], [44, 238, 316], [78, 238, 316], [112, 238, 316]].forEach((s) => shelf(s[0], s[1], s[2]));
+
+    /* the neon: a heart and the sector code */
+    const hx = 148, hy = 14;
+    ART.heart(g, hx, hy, 3, C.pinkDim);
+    ART.heart(g, hx + 1, hy + 1, 2, C.pink);
+    ART.text(g, "7C", hx + 18, hy + 4, 2, C.pinkSoft);
+
+    /* cork board with three old photos: the rest of the sector */
+    R(g, 96, 34, 48, 34, C.wood1); R(g, 97, 35, 46, 32, "#a8743f");
+    dither(g, 97, 35, 46, 32, "#c08a4c", 3);
+    [["petra", 99], ["nando", 114], ["mysti", 129]].forEach(([name, px], i) => {
+      R(g, px, 38 + (i % 2), 13, 15, C.white);
+      g.save();
+      g.beginPath(); g.rect(px + 1, 39 + (i % 2), 11, 10); g.clip();
+      R(g, px + 1, 39 + (i % 2), 11, 10, "#cfd8e8");
+      ART.sprite(g, name, px - 2, 38 + (i % 2), { scale: 1 });
+      g.restore();
+      R(g, px + 5, 37 + (i % 2), 3, 2, C.red);
+    });
+    R(g, 176, 38, 26, 18, C.paper); R(g, 178, 41, 18, 1, C.paperDark); R(g, 178, 45, 14, 1, C.paperDark); R(g, 178, 49, 20, 1, C.paperDark);
+    R(g, 188, 36, 3, 2, C.green);
+
+    /* floor */
+    R(g, 0, 140, W, 40, C.wood0);
+    for (let y = 144; y < H; y += 6) R(g, 0, y, W, 1, "#3a1d16");
+    for (let i = 0; i < 9; i++) R(g, (i * 41) % W, 146 + (i % 5) * 6, 14, 1, "#4d2a1f");
+    dither(g, 110, 141, 100, 3, "#5e2a3e", 3);
+
+    /* printer cabinet, desk, tray cabinet */
+    R(g, 84, 116, 50, 26, C.wood1); R(g, 84, 116, 50, 2, C.wood3); R(g, 88, 124, 42, 1, C.wood0);
+    R(g, 136, 120, 52, 4, C.wood3); R(g, 136, 124, 52, 2, C.wood1);
+    R(g, 139, 126, 3, 16, C.wood1); R(g, 182, 126, 3, 16, C.wood1);
+    R(g, 190, 116, 48, 26, C.wood1); R(g, 190, 116, 48, 2, C.wood3); R(g, 194, 124, 40, 1, C.wood0);
+    /* desk lamp */
+    R(g, 172, 108, 2, 12, C.metal1); R(g, 166, 104, 12, 5, C.pinkDim); R(g, 167, 104, 10, 1, C.pinkSoft);
+  }
+
+  function printer(ctx, vm, x, y) {
+    const v = vm.view;
+    R(ctx, x, y + 6, 42, 16, C.metal3);
+    R(ctx, x, y + 6, 42, 2, C.metal4);
+    R(ctx, x + 2, y, 38, 7, C.metal2);
+    R(ctx, x + 4, y + 2, 30, 2, C.metal0);                    /* paper slot */
+    R(ctx, x, y + 20, 42, 2, C.metal1);
+    /* counter */
+    R(ctx, x + 27, y + 10, 13, 9, "#14231c");
+    const n = String(v.counter || 0).padStart(3, "0");
+    ART.text(ctx, n, x + 28, y + 12, 1, v.counter >= 3 ? C.amber : "#7dfab4");
+    ART.text(ctx, vm.lang === "en" ? "COPIES" : "KOPIEN", x + 2, y + 12, 1, C.metal0);
+    /* a sheet coming out */
+    const p = vm.fx.print;
+    if (p != null && p < 1) {
+      const out = Math.round(p * 14);
+      R(ctx, x + 6, y + 3 - out, 26, out, C.paper);
+      R(ctx, x + 9, y + 5 - out, 18, 1, C.paperDark);
+    }
+    const cp = vm.fx.copies;
+    if (v.copies && !v.slide) {
+      const k = cp == null ? 1 : cp;
+      for (let i = 0; i < 2; i++) {
+        if (k > i * 0.5) {
+          const yy = y - 4 - i * 3 - Math.round(Math.min(1, (k - i * 0.5) * 2) * 4);
+          R(ctx, x + 8 + i * 4, yy, 20, 8, C.paper); R(ctx, x + 10 + i * 4, yy + 2, 12, 1, C.paperDark);
         }
       }
     }
   }
 
-  const inTransition = () => trans.active;
+  function tray(ctx, vm, x, y, state) {
+    R(ctx, x, y + 6, 40, 12, C.metal1);
+    for (let i = 0; i < 40; i += 4) R(ctx, x + i, y + 6, 1, 12, C.metal2);
+    R(ctx, x, y + 6, 40, 1, C.metal3);
+    ART.text(ctx, vm.lang === "en" ? "OUT" : "AUS", x + 2, y + 20, 1, C.paperDark);
+    /* lamp */
+    const blink = state === "blink" || state === "dest" || state === "done";
+    const on = blink && (vm.reduced || Math.floor(vm.t * 2.2) % 2 === 0);
+    R(ctx, x + 32, y, 6, 5, C.metal0);
+    R(ctx, x + 33, y + 1, 4, 3, on ? C.amber : "#4b3a22");
+    if (on) { R(ctx, x + 31, y - 1, 1, 1, C.amber); R(ctx, x + 38, y - 1, 1, 1, C.amber); }
+    /* recipient field */
+    if (state === "dest") {
+      R(ctx, x - 6, y - 14, 52, 11, "#0c1a22");
+      frame(ctx, x - 6, y - 14, 52, 11, "#3a6a80");
+      ART.text(ctx, (vm.lang === "en" ? "TO:" : "AN:") + " ▒▒-III", x - 4, y - 11, 1, "#9fe0ff");
+    }
+    if (state === "done") {
+      for (let i = 0; i < 3; i++) {
+        R(ctx, x + 6 + i * 9, y + 2 - i, 8, 6, i === 2 ? "#e9e2ff" : C.paper);
+        R(ctx, x + 7 + i * 9, y + 4 - i, 5, 1, i === 2 ? "#7c8ad8" : C.paperDark);
+      }
+    }
+  }
 
-  /* A one-frame colour wash, used for glitches and big reveals. */
-  let flash = { a: 0, color: "#ffffff" };
-  function setFlash(color, amount) { flash = { a: amount || 0.6, color: color || "#ffffff" }; }
+  function archive(ctx, vm) {
+    const v = vm.view, st = vm.story;
+    ctx.drawImage(bake("archive", paintArchive), 0, 0);
+    /* desk lamp light */
+    if (!vm.reduced && Math.sin(vm.t * 0.7) > 0.98) dither(ctx, 150, 109, 40, 10, C.pinkDim, 4);
+    printer(ctx, vm, 88, 94);
+    tray(ctx, vm, 194, 98, vm.trayState);
+    /* the form on the desk once it is joint */
+    if (v.joint && !v.paper) {
+      R(ctx, 146, 112, 26, 9, C.paper);
+      EMBLEM.draw(ctx, 152, 103, { variant: "badge" });
+    }
+
+    unit(ctx, vm, "r3mi", 22, 178, 2);
+    unit(ctx, vm, "vtgm", 254, 178, 2);
+
+    /* copies handed over */
+    if (v.slide) {
+      const k = vm.fx.slide == null ? 1 : vm.fx.slide;
+      const sheet = (sx, ccol) => { R(ctx, sx, 128, 14, 10, C.paper); R(ctx, sx + 2, 130, 8, 1, C.paperDark); R(ctx, sx + 10, 129, 3, 3, ccol); };
+      if (v.slide === 1) {
+        const ease = vm.reduced ? 1 : Math.min(1, k);
+        sheet(Math.round(70 + ease * 40), C.green);
+        sheet(Math.round(236 - ease * 40), C.red);
+      } else {
+        sheet(70, C.red);
+        sheet(236, C.green);
+      }
+    }
+
+    if (v.paper) {
+      const p = vm.fx.paper == null ? 1 : Math.min(1, vm.fx.paper);
+      const yy = Math.round(22 + (1 - p) * 150);
+      formSheet(ctx, 70, yy, 180, 128, { lang: vm.lang, sig: st.choices.sig, view: v, fx: vm.fx });
+    }
+  }
 
   /* ------------------------------------------------------------------
-   * Public render entry point
+   * LEAK: the photo, then the camera feeds
    * ------------------------------------------------------------------ */
-  function render(ctx, scene, opts) {
-    const o = opts || {};
-    const t = o.time || 0;
+  const HITS_LEAK = {
+    toolbox: { x: 38, y: 130, w: 34, h: 26 },
+    bucket: { x: 238, y: 130, w: 28, h: 24 },
+    sign: { x: 268, y: 104, w: 34, h: 50 }
+  };
 
-    ctx.save();
-    if (o.shake > 0) {
-      ctx.translate(
-        Math.round((Math.random() - 0.5) * o.shake * 4),
-        Math.round((Math.random() - 0.5) * o.shake * 4)
-      );
+  function paintLeak(g) {
+    R(g, 0, 0, W, H, "#232a36");
+    /* wall tiles */
+    for (let y = 16; y < 138; y += 10) {
+      R(g, 0, y, W, 1, "#2d3646");
+      for (let x = (y / 10) % 2 ? 0 : 10; x < W; x += 20) R(g, x, y, 1, 10, "#2d3646");
+    }
+    /* the pipe */
+    R(g, 0, 28, W, 8, "#5c6476"); R(g, 0, 28, W, 2, "#8a93a8"); R(g, 0, 35, W, 1, "#3a4050");
+    R(g, 150, 25, 20, 14, "#6e7790"); R(g, 150, 25, 20, 2, "#a1aac0");
+    R(g, 153, 39, 3, 2, "#3a4050"); R(g, 164, 39, 3, 2, "#3a4050");
+    /* floor, wet */
+    R(g, 0, 138, W, 42, "#1a2029");
+    for (let y = 142; y < 174; y += 5) R(g, 0, y, W, 1, "#222b37");
+    dither(g, 0, 140, W, 32, "#2f3c4f", 5);
+    /* the dry spot, matte and pale */
+    R(g, 136, 148, 42, 12, "#3b3a3a");
+    R(g, 137, 147, 40, 1, "#4a4846");
+    dither(g, 136, 148, 42, 12, "#4a4846", 3);
+  }
+
+  function photoFrame(ctx, vm) {
+    /* water damage and a cream border: this is a print, not a window */
+    R(ctx, 0, 0, W, 5, "#efe4cc"); R(ctx, 0, H - 9, W, 9, "#efe4cc");
+    R(ctx, 0, 0, 5, H, "#efe4cc"); R(ctx, W - 5, 0, 5, H, "#efe4cc");
+    dither(ctx, 5, 5, 60, 22, "#c9b48c", 3);
+    dither(ctx, 238, 140, 77, 31, "#b9a27a", 4);
+    dither(ctx, 0, 0, 30, 12, "#c7a978", 2);
+    ART.text(ctx, vm.lang === "en" ? "7C / LEAK / 03:12" : "7C / LECK / 03:12", 8, H - 7, 1, "#9d8a6a");
+  }
+
+  function toolbox(ctx, x, y, open, t) {
+    R(ctx, x, y + 6, 28, 12, "#d0782c"); R(ctx, x, y + 6, 28, 2, "#f0a050"); R(ctx, x, y + 16, 28, 2, "#8a4a18");
+    R(ctx, x + 11, y + 2, 6, 2, "#5a3010"); R(ctx, x + 10, y + 2, 1, 4, "#5a3010"); R(ctx, x + 17, y + 2, 1, 4, "#5a3010");
+    if (open) {
+      const lift = Math.round(open * 6);
+      R(ctx, x, y + 6 - lift - 2, 28, 3, "#e08a38");
+      R(ctx, x + 4, y + 2 - lift * 2, 16, 12, C.paper);
+      for (let i = 0; i < 4; i++) R(ctx, x + 6, y + 5 - lift * 2 + i * 2, 10 - (i % 2) * 3, 1, C.inkBlue);
+      ART.text(ctx, "14", x + 22, y - lift * 2, 1, C.white);
+    }
+  }
+
+  function bucket(ctx, x, y, wob) {
+    const dx = Math.round(wob);
+    R(ctx, x + 2 + dx, y + 2, 18, 14, "#8d95a6");
+    R(ctx, x + dx, y + 14, 22, 3, "#b5bccb");
+    R(ctx, x + 2 + dx, y + 2, 18, 2, "#6e7587");
+    R(ctx, x + 6 + dx, y + 6, 4, 3, "#6e7587");               /* the dent */
+    R(ctx, x + 7 + dx, y + 7, 2, 1, "#5a6070");
+    R(ctx, x + 4 + dx, y + 4, 1, 9, "#c8cfdd");
+  }
+
+  function crookedSign(ctx, x, y, tilt, label) {
+    const tt = Math.round(tilt);
+    /* bent into a gutter: two panels meeting at a fold */
+    for (let i = 0; i < 26; i++) {
+      const bend = i < 13 ? Math.round(i * 0.35) : Math.round((26 - i) * 0.35);
+      R(ctx, x + i + Math.round((26 - i) / 26 * tt), y + bend, 1, 24 - bend, i % 13 === 12 ? "#b08a12" : "#f0c419");
+    }
+    R(ctx, x + 2, y + 6, 22, 9, "#f7d84a");
+    ART.text(ctx, "!", x + 4, y + 8, 1, C.ink);
+    ART.text(ctx, label, x + 9, y + 8, 1, C.ink);
+    R(ctx, x + 3, y + 24, 2, 10, "#8a6a12"); R(ctx, x + 21, y + 24, 2, 10, "#8a6a12");
+  }
+
+  function rainOver(ctx, t, x0, x1, y0, y1, n, reduced) {
+    for (let i = 0; i < n; i++) {
+      const s = i * 97.13;
+      const x = x0 + wrap(s * 3.7, x1 - x0);
+      const y = y0 + wrap(s * 7.3 + (reduced ? 0 : t * 150), y1 - y0);
+      R(ctx, x, y, 1, 3, i % 5 ? C.rain : C.rainHi);
+    }
+  }
+
+  function leak(ctx, vm) {
+    const v = vm.view, st = vm.story;
+    if (v.camera && st.camView) return cameraFeed(ctx, vm, st.camView);
+    ctx.drawImage(bake("leak", paintLeak), 0, 0);
+    const insp = vm.fx.inspect || {};
+    const k = (id) => (insp.id === id && insp.p < 1 ? insp.p : 0);
+    const L = vm.lang === "en";
+
+    toolbox(ctx, 42, 134, st.inspected.toolbox ? Math.max(k("toolbox") ? Math.min(1, k("toolbox") * 3) : 1, 0) : 0, vm.t);
+    bucket(ctx, 242, 136, k("bucket") ? Math.sin(k("bucket") * 18) * 2 : 0);
+    crookedSign(ctx, 272, 112, k("sign") ? Math.sin(k("sign") * 14) * 3 : 0, L ? "WET" : "NASS");
+    if (k("bucket")) for (let i = 0; i < 3; i++) R(ctx, 244 + i * 8, 152 + ((vm.t * 40 + i * 7) % 8), 1, 2, C.rainHi);
+
+    unit(ctx, vm, "r3mi", 86, 154, 2);
+    unit(ctx, vm, "vtgm", 182, 154, 2);
+    /* the drip from the joint and the indoor rain over everything but
+     * the middle, where the two of them were holding things */
+    rainOver(ctx, vm.t, 20, 132, 40, 150, 34, vm.reduced);
+    rainOver(ctx, vm.t, 182, 300, 40, 150, 34, vm.reduced);
+    rainOver(ctx, vm.t, 154, 168, 40, 140, 6, vm.reduced);
+
+    /* hints on the three objects while the photo is being examined */
+    if (vm.interact === "inspect") {
+      Object.keys(HITS_LEAK).forEach((id) => {
+        const h = HITS_LEAK[id];
+        const done = st.inspected[id];
+        const hov = vm.hover === id || vm.focusObj === id;
+        if (hov) dottedFrame(ctx, h.x - 1, h.y - 1, h.w + 2, h.h + 2, C.amber);
+        const mx = h.x + (h.w >> 1) - 1, my = h.y - 9 + (vm.reduced ? 0 : Math.round(Math.sin(vm.t * 3 + h.x) * 1));
+        if (done) { R(ctx, mx - 1, my + 3, 2, 2, C.green); R(ctx, mx + 1, my + 1, 2, 2, C.green); R(ctx, mx + 3, my - 1, 1, 2, C.green); }
+        else ART.text(ctx, "?", mx, my, 1, C.amber);
+      });
     }
 
-    backdrop(ctx, scene, t, o.weather);
+    photoFrame(ctx, vm);
 
-    const stage = STAGE[scene];
-    if (stage) {
-      /* A Muggle wanders through, entirely unaware, behind everyone. */
-      if (o.weather === "muggle") {
-        const mx = 300 - wrap(t * 14, 360);
-        actor(ctx, "muggle", mx, 150, 2, t, { phase: 2.1, flip: true });
-        ART.sprite(ctx, "dog", mx + 34, 132, { scale: 2, flip: true });
-      }
-
-      if (stage.date) {
-        const d = stage.date;
-        actor(ctx, d[0], d[1], d[2], d[3], t, {
-          talking: o.speaker === d[0], phase: 1.3, flip: true
-        });
-      }
-      if (stage.extras) {
-        stage.extras.forEach((e, i) =>
-          actor(ctx, e[0], e[1], e[2], e[3], t, {
-            talking: o.speaker === e[0], phase: 0.7 * (i + 1), flip: true
-          })
-        );
-      }
-      if (stage.you) {
-        actor(ctx, "you", stage.you[0], stage.you[1], stage.you[2], t, {
-          talking: o.speaker === "you", phase: 0
-        });
-      }
-      props(ctx, scene, t);
-      units(ctx, t, o);
+    if (v.camera && !st.camView) {
+      /* both feeds still broken */
+      ctx.save(); ctx.globalAlpha = 0.6; R(ctx, 0, 0, W, H, "#0b0d14"); ctx.restore();
+      [["R-3MI", 52, C.green], ["V-TGM", 176, C.red]].forEach(([name, x, c]) => {
+        R(ctx, x, 54, 92, 64, "#05060a"); frame(ctx, x, 54, 92, 64, C.metal2);
+        for (let i = 0; i < 70; i++) {
+          const nx = x + 2 + ((i * 37 + Math.floor(vm.t * (vm.reduced ? 0 : 24)) * 13) % 88);
+          const ny = 56 + ((i * 53 + Math.floor(vm.t * (vm.reduced ? 0 : 30)) * 7) % 60);
+          R(ctx, nx, ny, 2, 1, i % 3 ? "#3a3f4f" : "#7b8296");
+        }
+        ART.text(ctx, (L ? "CAM " : "KAM ") + name, x + 4, 58, 1, c);
+        textC(ctx, L ? "NO SIGNAL" : "KEIN SIGNAL", x + 46, 84, 1, C.metal3);
+      });
     }
+  }
 
-    drawParticles(ctx);
-    drawEmotes(ctx, scene, t);
+  function cameraFeed(ctx, vm, which) {
+    const L = vm.lang === "en";
+    const t = vm.t;
+    const p = vm.fx.restore == null ? 1 : vm.fx.restore;
+    if (which === "his") {
+      /* from up high: looking down at her, the bucket held over the paper */
+      R(ctx, 0, 0, W, H, "#1c232e");
+      for (let i = 0; i < 9; i++) line(ctx, 160 + (i - 4) * 12, 40, 160 + (i - 4) * 60, H, "#262f3d");
+      for (let y = 60; y < H; y += 14 + (y - 60) / 5) R(ctx, 0, Math.round(y), W, 1, "#262f3d");
+      /* crate with the instructions */
+      R(ctx, 108, 132, 70, 30, "#6a4a2a"); R(ctx, 108, 132, 70, 3, "#8a6a40");
+      R(ctx, 116, 120, 50, 18, C.paper); R(ctx, 116, 136, 50, 2, C.paperShade);
+      for (let i = 0; i < 6; i++) R(ctx, 120, 123 + i * 2, 30 + ((i * 7) % 12), 1, C.inkBlue);
+      ART.text(ctx, "9.", 152, 129, 1, C.red);
+      /* her, holding the bucket upside down over it */
+      HOSTS.set("vtgm", "neutral", "panic");
+      HOSTS.draw(ctx, "vtgm", 170, 178, 3, { t: t });
+      R(ctx, 128, 70, 30, 6, "#b5bccb"); R(ctx, 130, 76, 26, 16, "#8d95a6"); R(ctx, 136, 80, 5, 4, "#6e7587");
+      for (let i = 0; i < 12; i++) {
+        const s = i * 41.3;
+        const x = 116 + wrap(s * 2.9, 56), y = wrap(s * 5.1 + (vm.reduced ? 0 : t * 140), 70);
+        R(ctx, x, y, 1, 3, C.rain);
+        if (x > 126 && x < 160 && y > 60) R(ctx, x + (x < 143 ? -6 : 6), 68 + (y % 6), 1, 1, C.rainHi);
+      }
+      rainOver(ctx, t, 0, 110, 0, H, 24, vm.reduced);
+      rainOver(ctx, t, 190, W, 0, H, 24, vm.reduced);
+    } else {
+      /* from down low: him, holding the bent sign into the drip */
+      R(ctx, 0, 0, W, H, "#1a1f2a");
+      for (let i = 0; i < 8; i++) line(ctx, 160, 200, (i - 1) * 50, 0, "#232a37");
+      R(ctx, 0, 6, W, 6, "#5c6476"); R(ctx, 0, 6, W, 1, "#8a93a8");
+      HOSTS.set("r3mi", "neutral", "panic");
+      HOSTS.draw(ctx, "r3mi", 110, 196, 3, { t: t });
+      /* the sign, bent into a gutter, water running off to the left */
+      for (let i = 0; i < 60; i++) R(ctx, 104 + i, 30 + Math.round(Math.abs(i - 30) * 0.12), 1, 6, i === 30 ? "#b08a12" : "#f0c419");
+      for (let i = 0; i < 10; i++) {
+        const k2 = wrap(i * 0.1 + (vm.reduced ? 0 : t * 0.9), 1);
+        R(ctx, 160 - Math.round(k2 * 58), 31 + Math.round(Math.abs(30 - k2 * 58) * 0.12) - 1, 2, 1, C.rainHi);
+      }
+      for (let i = 0; i < 14; i++) R(ctx, 98 - (i % 3), 36 + wrap(i * 11 + (vm.reduced ? 0 : t * 120), 140), 1, 4, C.rain);
+      rainOver(ctx, t, 0, 90, 0, H, 20, vm.reduced);
+      /* her own shell in the corner, the open port, dry */
+      disc(ctx, 300, 200, 70, "#1b1620");
+      disc(ctx, 300, 200, 68, "#ded9d0");
+      R(ctx, 252, 150, 12, 6, "#1b1620"); R(ctx, 254, 151, 8, 4, "#ff6f61");
+      if (!vm.reduced && Math.floor(t * 3) % 2) R(ctx, 255, 152, 6, 2, "#ffb0a8");
+    }
+    /* restoration static clears over the first second */
+    if (p < 1) {
+      for (let i = 0; i < Math.round((1 - p) * 260); i++) {
+        R(ctx, (i * 97 + Math.floor(t * 60) * 31) % W, (i * 57 + Math.floor(t * 50) * 17) % H, 3, 1, i % 2 ? "#6b7183" : "#1b1e28");
+      }
+    }
+    /* REC overlay */
+    const c = which === "his" ? C.green : C.red;
+    [[6, 6], [W - 14, 6], [6, H - 14], [W - 14, H - 14]].forEach(([x, y], i) => {
+      R(ctx, x, y, 8, 1, c); R(ctx, i % 2 ? x + 7 : x, y, 1, 8, c);
+    });
+    if (vm.reduced || Math.floor(t * 1.5) % 2 === 0) disc(ctx, 20, 20, 2, C.red);
+    ART.text(ctx, "REC  " + (L ? "CAM " : "KAM ") + (which === "his" ? "R-3MI" : "V-TGM"), 26, 18, 1, c);
+    ART.text(ctx, "03:12:" + String(Math.floor(t * 7) % 60).padStart(2, "0"), W - 52, 18, 1, c);
+    ctx.save(); ctx.globalAlpha = 0.12;
+    for (let y = 0; y < H; y += 2) R(ctx, 0, y, W, 1, "#000000");
     ctx.restore();
+  }
 
+  /* ------------------------------------------------------------------
+   * CHARGE: one outlet, two seats, one night
+   * ------------------------------------------------------------------ */
+  const SEAT = [103, 183];
+
+  function paintCharge(g) {
+    R(g, 0, 0, W, 124, C.tile1);
+    for (let y = 0; y < 124; y += 12) {
+      R(g, 0, y, W, 1, C.tile0);
+      for (let x = (y / 12) % 2 ? 0 : 12; x < W; x += 24) R(g, x, y, 1, 12, C.tile0);
+    }
+    dither(g, 0, 100, W, 24, C.tile0, 3);
+    R(g, 0, 124, W, 56, "#1b1d24");
+    for (let y = 128; y < H; y += 7) R(g, 0, y, W, 1, "#23262f");
+    /* the outlet panel: one socket, one taped over */
+    R(g, 36, 70, 30, 22, C.metal2); R(g, 36, 70, 30, 1, C.metal3);
+    R(g, 40, 75, 8, 8, C.metal0); R(g, 42, 77, 1, 3, "#111"); R(g, 45, 77, 1, 3, "#111");
+    R(g, 53, 75, 8, 8, C.metal0);
+    line(g, 52, 74, 62, 84, "#e0c070"); line(g, 62, 74, 52, 84, "#e0c070");
+    R(g, 40, 86, 3, 3, "#3cf28a");
+    /* lamps */
+    [SEAT[0], SEAT[1]].forEach((x) => { R(g, x - 1, 0, 2, 26, C.metal1); R(g, x - 7, 26, 14, 4, C.metal2); });
+  }
+
+  function seat(ctx, cx, folded) {
+    if (folded) {
+      R(ctx, cx - 4, 96, 8, 30, C.metal1); R(ctx, cx - 4, 96, 8, 1, C.metal3);
+      R(ctx, cx - 1, 126, 2, 12, C.metal0);
+      return;
+    }
+    R(ctx, cx - 22, 98, 44, 16, "#3e5a8c"); R(ctx, cx - 22, 98, 44, 2, "#5a7ab0");
+    R(ctx, cx - 24, 120, 48, 6, "#3e5a8c"); R(ctx, cx - 24, 120, 48, 1, "#5a7ab0");
+    R(ctx, cx - 20, 126, 3, 12, C.metal0); R(ctx, cx + 17, 126, 3, 12, C.metal0);
+  }
+
+  function battery(ctx, vm, who, cx, topY, pct) {
+    const name = who === "r3mi" ? "R-3MI" : "V-TGM";
+    const label = name + " " + pct + "%";
+    const w = ART.textWidth(label, 1) + 6;
+    const x = Math.round(cx - w / 2);
+    R(ctx, x, topY - 14, w, 12, "#0d1014cc");
+    ART.text(ctx, label, x + 3, topY - 12, 1, C.white);
+    R(ctx, x + 3, topY - 5, w - 6, 2, "#333");
+    R(ctx, x + 3, topY - 5, Math.round((w - 6) * pct / 100), 2, who === "r3mi" ? C.green : C.red);
+  }
+
+  function charge(ctx, vm) {
+    const v = vm.view, st = vm.story, L = vm.lang === "en";
+    const play = st.play || { moment: v.moment || 0, mode: v.mode || "room" };
+    const inPlay = vm.interact === "playback";
+    const moment = inPlay ? play.moment : (v.moment != null ? v.moment : play.moment);
+    const mode = inPlay ? play.mode : (v.mode || "room");
+    const M = STORY.moments[moment];
+
+    ctx.drawImage(bake("charge", paintCharge), 0, 0);
+    /* the clock */
+    R(ctx, 134, 8, 52, 16, "#0c1014"); frame(ctx, 134, 8, 52, 16, C.metal1);
+    ART.text(ctx, M.time, 141, 11, 2, "#ff7a6b");
+
+    if (v.clock) {
+      R(ctx, 226, 18, 30, 40, "#8a8f9c"); R(ctx, 226, 18, 30, 2, "#b3b8c4");
+      disc(ctx, 241, 30, 7, C.white); line(ctx, 241, 30, 241, 25, C.ink); line(ctx, 241, 30, 245, 31, C.ink);
+      R(ctx, 230, 42, 22, 3, C.metal0); R(ctx, 230, 48, 22, 3, C.metal0);
+      R(ctx, 236, 39, 4, 9, C.paper); R(ctx, 243, 46, 4, 8, C.paper);
+    }
+
+    if (mode === "trace") {
+      /* the tidy graph the facility keeps quoting */
+      R(ctx, 26, 34, 268, 112, C.paper); R(ctx, 26, 144, 268, 2, C.paperShade);
+      for (let x = 46; x < 290; x += 12) R(ctx, x, 46, 1, 88, "#e2d6bd");
+      for (let y = 46; y < 134; y += 11) R(ctx, 46, y, 244, 1, "#e2d6bd");
+      R(ctx, 46, 46, 1, 88, C.ink); R(ctx, 46, 133, 244, 1, C.ink);
+      ART.text(ctx, L ? "OPERATIONAL" : "EINSATZBEREIT", 32, 37, 1, C.ink);
+      ART.text(ctx, "100%", 28, 47, 1, C.inkSoft); ART.text(ctx, "0%", 34, 129, 1, C.inkSoft);
+      R(ctx, 47, 50, 242, 2, C.red);
+      ART.text(ctx, L ? "SENSOR: OUTLET 1" : "MESSPUNKT: STECKDOSE 1", 150, 37, 1, C.redDark);
+      const xs = [60, 168, 276];
+      STORY.moments.forEach((m, i) => {
+        ART.text(ctx, m.time, xs[i] - 10, 137, 1, i === moment ? C.ink : C.paperDark);
+        if (i === moment) {
+          for (let y = 47; y < 133; y += 2) R(ctx, xs[i], y, 1, 1, C.inkBlue);
+          R(ctx, xs[i] - 2, 49, 5, 5, C.inkBlue);
+        }
+      });
+      textC(ctx, L ? "BOTH UNITS FULLY OPERATIONAL" : "BEIDE EINHEITEN VOLL EINSATZBEREIT", 168, 100, 1, C.inkSoft);
+      return;
+    }
+
+    /* room view */
+    const quiet = v.seat;
+    const seats = M.seats;
+    seat(ctx, SEAT[0], false);
+    seat(ctx, SEAT[1], seats[1] === null && !quiet);
+    if (v.tag) {
+      line(ctx, SEAT[0] - 22, 104, SEAT[0] - 28, 112, C.paperDark);
+      R(ctx, SEAT[0] - 42, 110, 28, 9, "#f2dc9a"); frame(ctx, SEAT[0] - 42, 110, 28, 9, "#b0904a");
+      ART.text(ctx, L ? "BROKEN" : "DEFEKT", SEAT[0] - 40, 112, 1, C.redDark);
+    }
+    if (v.blanket) {
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 10; x++) R(ctx, 112 + x * 8, 160 + y * 5, 8, 5, (x + y) % 2 ? C.white : "#d0463f");
+      R(ctx, 182, 148, 8, 16, "#5a6bb0"); R(ctx, 182, 146, 8, 3, C.metal3);
+      ART.text(ctx, "M", 184, 153, 1, C.white);
+    }
+
+    const cableTo = M.cable;
+    const occupant = [seats[0], quiet ? "vtgm" : seats[1]];
+    const pos = {};
+    occupant.forEach((who, i) => { if (who) pos[who] = SEAT[i]; });
+    if (!pos.vtgm) pos.vtgm = 258;
+    if (!pos.r3mi) pos.r3mi = 258;
+
+    /* lamps: on above the seat whose unit is plugged in */
+    [0, 1].forEach((i) => {
+      const lit = occupant[i] === cableTo;
+      R(ctx, SEAT[i] - 6, 30, 12, 2, lit ? C.amber : "#5a4a2a");
+      if (lit) dither(ctx, SEAT[i] - 14, 32, 28, 20, "#f5d27a", 4);
+      ART.text(ctx, lit ? (L ? "ON" : "AN") : (L ? "OFF" : "AUS"), SEAT[i] + 10, 28, 1, lit ? C.amber : C.metal2);
+    });
+
+    const size = { r3mi: 48, vtgm: 56 };
+    const head = {};
+    ["r3mi", "vtgm"].forEach((who) => {
+      const x = pos[who] - size[who] / 2;
+      unit(ctx, vm, who, x, 150, 2);
+      head[who] = who === "r3mi" ? 150 - 71 : 150 - 58;
+    });
+    /* the cable from the one live socket to whoever has the turn */
+    const tx = pos[cableTo], ty = cableTo === "r3mi" ? 112 : 118;
+    const midY = 130;
+    line(ctx, 44, 81, 44, midY, C.ink); line(ctx, 44, midY, tx - 6, midY, C.ink); line(ctx, tx - 6, midY, tx - 2, ty, C.ink);
+    R(ctx, tx - 3, ty - 1, 3, 3, C.amber);
+
+    ["r3mi", "vtgm"].forEach((who) => battery(ctx, vm, who, pos[who], head[who], M.charge[who]));
+  }
+
+  /* ------------------------------------------------------------------
+   * FORM: recording 3, the field and the stamps
+   * ------------------------------------------------------------------ */
+  /* Where the hands meet for grid point (gx, gy), in stage pixels. */
+  const GRID = { x0: 128, y0: 66, step: 8 };
+  const seamX = (gx) => GRID.x0 + gx * GRID.step;
+  const contactY = (gy) => GRID.y0 + gy * GRID.step;
+  const PADS = { a: { x: 4, y: 128, w: 58, h: 46 }, b: { x: 258, y: 128, w: 58, h: 46 } };
+  const FIELD = { x: 92, y: 40, w: 136, h: 104 };
+
+  function gridPoint(px, py) {
+    const gx = Math.round((px - GRID.x0) / GRID.step);
+    const gy = Math.round((py - GRID.y0) / GRID.step);
+    return { x: Math.max(0, Math.min(LOGIC.GRID_W - 1, gx)), y: Math.max(0, Math.min(LOGIC.GRID_H - 1, gy)) };
+  }
+
+  function paintDesk(g) {
+    R(g, 0, 0, W, H, C.wood1);
+    for (let y = 0; y < H; y += 9) { R(g, 0, y, W, 1, C.wood0); dither(g, 0, y + 3, W, 1, C.wood2, 5); }
+    for (let i = 0; i < 14; i++) R(g, (i * 67) % W, (i * 23) % H, 18, 1, C.wood2);
+  }
+
+  function inkPad(ctx, vm, which) {
+    const p = PADS[which];
+    const s = vm.story.stamps;
+    const held = s && s.sel === which;
+    const placed = s && s[which];
+    const col = which === "a" ? C.redDark : C.greenDark;
+    R(ctx, p.x + 2, p.y + 24, p.w - 4, 20, C.metal0);
+    R(ctx, p.x + 4, p.y + 26, p.w - 8, 16, col);
+    dither(ctx, p.x + 4, p.y + 26, p.w - 8, 16, which === "a" ? "#b2352f" : "#26a052", 3);
+    if (!placed || held) {
+      const lift = held ? (vm.reduced ? 6 : 6 + Math.round(Math.sin(vm.t * 5))) : 0;
+      const bx = p.x + (which === "a" ? 6 : 22), by = p.y + 6 - lift;
+      /* the stamp: a wooden handle on a block with the face showing */
+      R(ctx, bx + 8, by - 2, 14, 10, C.wood3); R(ctx, bx + 8, by - 2, 14, 2, "#b07a4c");
+      R(ctx, bx + 4, by + 8, 22, 12, C.wood2); R(ctx, bx + 4, by + 8, 22, 1, C.wood3);
+      /* the face: its half of the small badge, at double size */
+      const off = which === "a" ? 0 : -7;
+      EMBLEM.pixels(which, "badge").forEach(([x, y, i]) =>
+        R(ctx, bx + 7 + (x + off) * 2, by + 21 + y * 2 - 30, 2, 2, EMBLEM.PALETTES.warm[i]));
+    } else {
+      ART.text(ctx, "OK", p.x + p.w - 14, p.y + 30, 1, C.white);
+    }
+    if (held || vm.hover === "pad" + which) dottedFrame(ctx, p.x, p.y, p.w, p.h, C.amber);
+    const name = which === "a" ? "V-TGM" : "R-3MI";
+    ART.text(ctx, name, p.x + 4, p.y + p.h - 2 - 5, 1, C.white);
+  }
+
+  function stampsField(ctx, vm) {
+    const s = vm.story.stamps;
+    return function () {
+      /* grid points */
+      for (let gy = 0; gy < LOGIC.GRID_H; gy++) {
+        for (let gx = 0; gx < LOGIC.GRID_W; gx++) R(ctx, seamX(gx), contactY(gy), 1, 1, C.paperDark);
+      }
+      if (!s) return;
+      const aligned = s.a && s.b && s.a.x === s.b.x && s.a.y === s.b.y;
+      const drawHalf = (which, p, alpha) => EMBLEM.draw(ctx, seamX(p.x) - EMBLEM.SEAM, contactY(p.y) - EMBLEM.CONTACT,
+                                                         { layer: which, alpha: alpha });
+      if (s.a && !(s.sel === "a" && vm.drag)) drawHalf("a", s.a, s.sel === "a" ? 0.45 : 1);
+      if (s.b && !(s.sel === "b" && vm.drag)) drawHalf("b", s.b, s.sel === "b" ? 0.45 : 1);
+      if (aligned && s.done) {
+        const sp = vm.fx.spark;
+        if (sp != null && sp < 1 && !vm.reduced) {
+          EMBLEM.draw(ctx, seamX(s.a.x) - EMBLEM.SEAM, contactY(s.a.y) - EMBLEM.CONTACT, { variant: "lit" });
+        } else {
+          EMBLEM.draw(ctx, seamX(s.a.x) - EMBLEM.SEAM, contactY(s.a.y) - EMBLEM.CONTACT, { layer: "spark" });
+        }
+      }
+      /* the stamp in hand, at the cursor or under the pointer */
+      if (s.sel && !s.done) {
+        const at = vm.drag ? gridPoint(vm.drag.x, vm.drag.y) : s.cur;
+        drawHalf(s.sel, at, 0.7);
+        const cx = seamX(at.x), cy = contactY(at.y);
+        R(ctx, cx - 4, cy, 9, 1, C.amber); R(ctx, cx, cy - 4, 1, 9, C.amber);
+      }
+    };
+  }
+
+  function formRoom(ctx, vm) {
+    const v = vm.view, st = vm.story, L = vm.lang === "en";
+    ctx.drawImage(bake("desk", paintDesk), 0, 0);
+    if (v.clock || st.choices.note === "shift") {
+      R(ctx, 6, 6, 28, 30, "#8a8f9c"); disc(ctx, 20, 16, 6, C.white);
+      line(ctx, 20, 16, 20, 12, C.ink); line(ctx, 20, 16, 23, 17, C.ink);
+      R(ctx, 10, 26, 20, 3, C.metal0);
+    }
+    /* the annotation's leftovers, below the outbox badge and above R-3MI */
+    if (st.choices.note === "chair") {
+      R(ctx, 276, 56, 30, 4, "#3e5a8c"); R(ctx, 276, 40, 4, 30, "#3e5a8c"); R(ctx, 302, 60, 3, 16, C.metal0); R(ctx, 278, 60, 3, 16, C.metal0);
+      line(ctx, 290, 60, 292, 68, C.paperDark);
+      R(ctx, 280, 68, 28, 9, "#f2dc9a"); ART.text(ctx, L ? "BROKEN" : "DEFEKT", 282, 70, 1, C.redDark);
+    }
+    if (st.choices.note === "picnic") {
+      R(ctx, 270, 62, 40, 4, "#c9a26a"); R(ctx, 270, 62, 40, 1, "#e6c48e");
+      line(ctx, 274, 66, 282, 80, "#8a6a3a"); line(ctx, 306, 66, 298, 80, "#8a6a3a");
+      line(ctx, 282, 66, 274, 80, "#8a6a3a"); line(ctx, 298, 66, 306, 80, "#8a6a3a");
+      R(ctx, 286, 50, 7, 12, "#5a6bb0"); R(ctx, 286, 48, 7, 3, C.metal3);
+    }
+
+    const interacting = vm.interact === "stamps" || (st.stamps && (st.stamps.a || st.stamps.b));
+    formSheet(ctx, 64, 8, 192, 162, {
+      lang: vm.lang, sig: st.choices.sig, view: Object.assign({}, v, { joint: v.joint && !interacting }), fx: vm.fx,
+      stampsField: interacting ? stampsField(ctx, vm) : null
+    });
+
+    unit(ctx, vm, "vtgm", -2, 180, 2);
+    unit(ctx, vm, "r3mi", 274, 180, 2);
+    inkPad(ctx, vm, "a");
+    inkPad(ctx, vm, "b");
+
+    if (v.sign) crookedSign(ctx, 14, 52, 0, L ? "WET" : "NASS");
+  }
+
+  /* ------------------------------------------------------------------
+   * SECRET
+   * ------------------------------------------------------------------ */
+  function secretRoom(ctx, vm) {
+    R(ctx, 0, 0, W, H, "#02040a");
+    const p = vm.fx.secret == null ? 1 : Math.min(1, vm.fx.secret);
+    const flick = vm.reduced ? 1 : (p < 1 ? (Math.random() > 0.3 ? 1 : 0.4) : 1);
+    ctx.save();
+    ctx.globalAlpha = flick * Math.min(1, p * 1.5);
+    EMBLEM.draw(ctx, 160 - 47, 12, { palette: "cold", scale: 2 });
+    ctx.restore();
+    const lines = STORY.secret.slice(0, vm.secretShown || 0);
+    lines.forEach((l, i) => textC(ctx, l[vm.lang], 160, 116 + i * 12, 1, i === 4 ? "#ff6b6b" : "#9fd8ff"));
+    ctx.save(); ctx.globalAlpha = 0.18;
+    for (let y = 0; y < H; y += 2) R(ctx, 0, y, W, 1, "#000000");
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------
+   * Overlays shared by every room
+   * ------------------------------------------------------------------ */
+  function chapterCard(ctx, vm) {
+    const n = vm.view.card;
+    if (!n) return;
+    const p = vm.fx.card == null ? 1 : Math.min(1, vm.fx.card * 2.5);
+    const yy = Math.round(54 - (1 - p) * 30);
+    ctx.save(); ctx.globalAlpha = Math.min(1, p) * 0.9;
+    R(ctx, 0, yy - 8, W, 72, "#14080fee");
+    ctx.restore();
+    R(ctx, 0, yy - 8, W, 1, C.pink); R(ctx, 0, yy + 63, W, 1, C.pink);
+    textC(ctx, vm.ui.chapterN + " " + n, 160, yy + 6, 2, C.pinkSoft);
+    textC(ctx, vm.ui.records[n - 1], 160, yy + 28, 2, C.white);
+    textC(ctx, "7C-0001 / " + n + "/3", 160, yy + 50, 1, C.pinkDim);
+  }
+
+  function trayBadge(ctx, vm) {
+    if (vm.room === "archive" || vm.room === "secret" || vm.trayState === "idle") return;
+    R(ctx, W - 54, 4, 50, 11, "#0c0d14dd");
+    const on = vm.reduced || Math.floor(vm.t * 2.2) % 2 === 0;
+    R(ctx, W - 51, 7, 4, 4, on ? C.amber : "#4b3a22");
+    ART.text(ctx, vm.lang === "en" ? "OUTBOX" : "AUSGANG", W - 45, 7, 1, C.paperShade);
+    if (vm.trayState === "dest") {
+      R(ctx, W - 76, 17, 72, 11, "#0c1a22");
+      ART.text(ctx, (vm.lang === "en" ? "TO:" : "AN:") + " ▒▒-III", W - 73, 20, 1, "#9fe0ff");
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * Entry points
+   * ------------------------------------------------------------------ */
+  const ROOMS = { archive: archive, leak: leak, charge: charge, form: formRoom, secret: secretRoom };
+
+  /**
+   * vm: { room, t, view, story, lang, ui, poses, speaker, typing, fx,
+   *       interact, hover, focusObj, drag, reduced, trayState, secretShown }
+   */
+  function render(ctx, vm) {
+    (ROOMS[vm.room] || archive)(ctx, vm);
+    chapterCard(ctx, vm);
+    trayBadge(ctx, vm);
+    drawParticles(ctx);
     if (flash.a > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.85, flash.a);
-      ART.rect(ctx, 0, 0, W, H, flash.color);
+      ctx.save(); ctx.globalAlpha = Math.min(0.8, flash.a);
+      R(ctx, 0, 0, W, H, flash.color); ctx.restore();
+    }
+    drawTransition(ctx);
+    if (vm.room !== "secret") {
+      ctx.save(); ctx.globalAlpha = 0.06;
+      for (let y = 0; y < H; y += 3) R(ctx, 0, y, W, 1, "#000000");
       ctx.restore();
     }
+  }
 
-    drawTransition(ctx);
+  /** What is under a stage pixel, for pointer input. */
+  function hitTest(vm, x, y) {
+    const inside = (r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+    if (vm.room === "leak" && vm.interact === "inspect") {
+      for (const id of Object.keys(HITS_LEAK)) if (inside(HITS_LEAK[id])) return id;
+    }
+    if (vm.room === "form" && vm.interact === "stamps") {
+      if (inside(PADS.a)) return "pada";
+      if (inside(PADS.b)) return "padb";
+      if (inside(FIELD)) return "field";
+    }
+    return null;
+  }
 
-    /* vignette + scanlines: sold separately, included free */
-    ctx.save();
-    ctx.globalAlpha = 0.07;
-    for (let y = 0; y < H; y += 3) ART.rect(ctx, 0, y, W, 1, "#000000");
-    ctx.restore();
+  function title(ctx, t, reduced) {
+    ctx.drawImage(bake("title", (g) => {
+      const stops = [[0, "#33174a"], [30, "#6d2a63"], [62, "#b23f70"], [92, "#e86a86"]];
+      stops.forEach((s, i) => {
+        const y1 = i + 1 < stops.length ? stops[i + 1][0] : 124;
+        R(g, 0, s[0], W, y1 - s[0], s[1]);
+        if (i) dither(g, 0, s[0], W, 2, stops[i - 1][1], 2);
+      });
+      disc(g, 160, 96, 34, "#ffd98f");
+      for (let y = 82; y < 130; y += 5) R(g, 126, y, 69, 2, "#b23f70");
+      for (let x = 0; x < W; x++) { const h = 124 + Math.round(Math.sin(x * 0.02) * 5); R(g, x, h, 1, H - h, "#3b1d43"); }
+      for (let i = 1; i < 9; i++) R(g, 0, Math.round(130 + i * i * 0.8), W, 1, "#7a3a6b");
+      for (let i = -8; i <= 8; i++) line(g, W / 2 + i * 6, 130, W / 2 + i * 40, H, "#7a3a6b");
+    }), 0, 0);
+    if (reduced) return;
+    for (let i = 0; i < 6; i++) {
+      const s = i * 61.7;
+      ART.heart(ctx, wrap(s * 9.1 + Math.sin(t + i) * 9, W), wrap(s * 3.7 - t * 8, 120) + 6, 1, "#ff8ab5");
+    }
   }
 
   function update(dt) {
     updateParticles(dt);
-    updateEmotes(dt);
     updateTransition(dt);
-    updateActors(dt);
     HOSTS.update(dt);
-    if (flash.a > 0) flash.a = Math.max(0, flash.a - dt * 2.4);
+    if (flash.a > 0) flash.a = Math.max(0, flash.a - dt * 2.2);
   }
 
   return {
-    W: W, H: H, GROUND: GROUND,
+    W: W, H: H,
     render: render,
     update: update,
-    burstHearts: burstHearts,
-    burstSparks: burstSparks,
-    burstThorns: burstThorns,
-    confetti: confetti,
-    showEmote: showEmote,
-    react: react,
-    enter: enter,
-    clearParticles: clearParticles,
-    beginTransition: beginTransition,
-    inTransition: inTransition,
+    title: title,
+    hitTest: hitTest,
+    gridPoint: gridPoint,
+    seamX: seamX,
+    contactY: contactY,
+    HITS_LEAK: HITS_LEAK,
+    PADS: PADS,
+    burst: burst,
     flash: setFlash,
-    STAGE: STAGE,
-    UNIT_MARKS: UNIT_MARKS
+    beginTransition: beginTransition,
+    inTransition: () => trans.active,
+    clearParticles: () => { particles = []; }
   };
 })();

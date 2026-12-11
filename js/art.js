@@ -616,18 +616,46 @@ window.ART = (function () {
     "*": ["o.o", ".o.", "ooo", ".o.", "o.o"],
     ":": ["...", ".o.", "...", ".o.", "..."],
     "/": ["..o", "..o", ".o.", "o..", "o.."],
+    "%": ["o.o", "..o", ".o.", "o..", "o.o"],
+    "(": [".o.", "o..", "o..", "o..", ".o."],
+    ")": [".o.", "..o", "..o", "..o", ".o."],
+    "#": ["o.o", "ooo", "o.o", "ooo", "o.o"],
+    "+": ["...", ".o.", "ooo", ".o.", "..."],
+    "=": ["...", "ooo", "...", "ooo", "..."],
+    "_": ["...", "...", "...", "...", "ooo"],
+    "\"": ["o.o", "o.o", "...", "...", "..."],
+    ">": ["o..", ".o.", "..o", ".o.", "o.."],
+    "<": ["..o", ".o.", "o..", ".o.", "..o"],
+    "\u2592": ["o.o", ".o.", "o.o", ".o.", "o.o"],
     " ": ["...", "...", "...", "...", "..."]
   };
 
+  /* German needs three more letters than the face has room for: the
+   * umlauts reuse their vowel and put two dots in the row above, and
+   * sharp s is set as SS, the way signage does it in capitals. */
+  const UMLAUT = { "\u00c4": "A", "\u00d6": "O", "\u00dc": "U" };
+  const ALIAS = { "\u00bb": "\"", "\u00ab": "\"", "\u201e": "\"", "\u201c": "\"",
+                  "\u2014": "-", "\u2013": "-", "\u2026": "." };
+  const norm = (str) => String(str).toUpperCase().replace(/\u00df|\u1e9e/g, "SS")
+    .replace(/[\u00bb\u00ab\u201e\u201c\u2014\u2013\u2026]/g, (c) => ALIAS[c]);
+
+  function glyph(ch) {
+    return GLYPHS[UMLAUT[ch] || ch] || GLYPHS["?"];
+  }
+
   function text(ctx, str, x, y, s, color) {
     let cx = x;
-    const up = String(str).toUpperCase();
+    const up = norm(str);
     for (let i = 0; i < up.length; i++) {
-      const g = GLYPHS[up[i]] || GLYPHS["?"];
+      const g = glyph(up[i]);
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 3; c++) {
           if (g[r][c] === "o") rect(ctx, cx + c * s, y + r * s, s, s, color);
         }
+      }
+      if (UMLAUT[up[i]]) {
+        rect(ctx, cx, y - s - 1, s, s, color);
+        rect(ctx, cx + 2 * s, y - s - 1, s, s, color);
       }
       cx += 4 * s;
     }
@@ -635,7 +663,7 @@ window.ART = (function () {
   }
 
   function textWidth(str, s) {
-    return String(str).length * 4 * s - s;
+    return norm(str).length * 4 * s - s;
   }
 
   /**
@@ -646,9 +674,9 @@ window.ART = (function () {
    * tighten the tracking.
    */
   function stamp(ctx, str, x, y, sx, sy, adv, color) {
-    const up = String(str).toUpperCase();
+    const up = norm(str);
     for (let i = 0; i < up.length; i++) {
-      const g = GLYPHS[up[i]] || GLYPHS["?"];
+      const g = glyph(up[i]);
       const gx = x + i * adv;
       for (let r = 0; r < 5; r++) {
         for (let c = 0; c < 3; c++) {
@@ -659,7 +687,7 @@ window.ART = (function () {
   }
 
   function stampWidth(str, sx, adv) {
-    return Math.max(0, String(str).length * adv - (adv - 3 * sx));
+    return Math.max(0, norm(str).length * adv - (adv - 3 * sx));
   }
 
   return {

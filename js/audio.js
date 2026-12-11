@@ -236,91 +236,87 @@ window.AUDIO = (function () {
       ]
     },
 
-    /* ---- Hub, the event field. C major, bouncy, faintly ridiculous. ---- */
-    hub: {
-      bpm: 128, swing: 0.14,
+    /* ---- The archive. C major, a desk lamp, a printer warming up. ---- */
+    archive: {
+      bpm: 112, swing: 0.12,
       channels: [
-        { name: "bass", type: "triangle", gain: 0.24, dur: 0.24,
-          pattern: P(`c2 . c2 . c2 . c2 . a2 . a2 . a2 . a2 .
-                      f2 . f2 . f2 . f2 . g2 . g2 . g2 . b2 d3`) },
-        { name: "arp", wave: "p12", gain: 0.055, dur: 0.16, send: 0.2,
-          pattern: P(`c5 e5 g5 e5 c5 e5 g5 e5 a4 c5 e5 c5 a4 c5 e5 c5
-                      f4 a4 c5 a4 f4 a4 c5 a4 g4 b4 d5 b4 g4 b4 d5 f5`) },
-        { name: "lead", wave: "p50", gain: 0.115, dur: 0.7, send: 0.3,
-          pattern: P(`g4 .  a4 .  c5 .  .  b4 g4 .  .  .  e4 .  .  .
-                      f4 .  g4 .  a4 .  .  .  g4 .  e4 .  d4 .  .  .
-                      c5 .  b4 .  a4 .  g4 .  a4 .  .  .  .  .  .  .
-                      d5 .  .  c5 b4 .  a4 .  g4 .  .  .  .  .  .  .`) },
+        { name: "bass", type: "triangle", gain: 0.2, dur: 0.4,
+          pattern: P(`c2 . . . g2 . . . a2 . . . e2 . . .
+                      f2 . . . c3 . . . g2 . . . g2 . b2 .`) },
+        { name: "arp", wave: "p12", gain: 0.045, dur: 0.18, send: 0.25,
+          pattern: P(`c5 . e5 . g4 . e5 . a4 . c5 . e5 . c5 .
+                      f4 . a4 . c5 . a4 . g4 . b4 . d5 . b4 .`) },
+        { name: "lead", wave: "p50", gain: 0.09, dur: 0.8, send: 0.32, vib: 4,
+          pattern: P(`e5 .  .  d5 c5 .  .  .  a4 .  c5 .  .  .  .  .
+                      f5 .  .  e5 d5 .  .  .  g4 .  .  .  .  .  .  .
+                      e5 .  .  g5 a5 .  g5 .  e5 .  c5 .  .  .  .  .
+                      d5 .  .  c5 b4 .  .  .  c5 .  .  .  .  .  .  .`) },
         { name: "perc", drums: true,
-          pattern: P(`K . h . S . h . K . h K S . h .
-                      K . h . S . h . K . h K S . h H`) }
+          pattern: P(`K . . h . . h . S . . h . . h .
+                      K . . h . . h . S . . h . h H .`) }
       ]
     },
 
-    /* ---- Petra. F major, warm, unhurried, mildly damp. ---- */
-    petra: {
-      bpm: 104, swing: 0.16,
+    /* ---- Recording 1. F major, unhurried, very damp. ---- */
+    rain: {
+      bpm: 100, swing: 0.16,
       channels: [
-        { name: "bass", type: "triangle", gain: 0.22, dur: 0.5,
+        { name: "bass", type: "triangle", gain: 0.21, dur: 0.5,
           pattern: P(`f2 . . . c3 . . . d3 . . . a2 . . .
                       a#2 . . . f2 . . . c3 . . . c3 . . .`) },
-        { name: "arp", wave: "p25", gain: 0.06, dur: 0.3, send: 0.34,
+        { name: "arp", wave: "p25", gain: 0.055, dur: 0.3, send: 0.36,
           pattern: P(`f4 a4 c5 a4 e4 g4 c5 g4 d4 f4 a4 f4 c4 e4 a4 e4
                       a#3 d4 f4 d4 f4 a4 c5 a4 g4 c5 e5 c5 g4 c5 e5 g5`) },
-        { name: "lead", wave: "p50", gain: 0.1, dur: 1.2, send: 0.4, vib: 4.5,
+        { name: "lead", wave: "p50", gain: 0.095, dur: 1.2, send: 0.42, vib: 4.5,
           pattern: P(`a4 .  .  .  c5 .  .  .  d5 .  .  c5 a4 .  .  .
                       g4 .  .  .  a4 .  .  .  f4 .  .  .  .  .  .  .
                       c5 .  .  .  d5 .  .  .  f5 .  .  e5 d5 .  .  .
                       c5 .  .  a4 g4 .  .  .  f4 .  .  .  .  .  .  .`) },
         { name: "perc", drums: true,
-          pattern: P(`K . . h . . S . . h K . S . h .
-                      K . . h . . S . . h K . S . h H`) }
+          pattern: P(`. . h . . . h . . . h . . . h .
+                      . . h . . . h . . h h . . . h .`) }
       ]
     },
 
-    /* ---- Nando. A minor, night, syncopated, a bit nervous. ---- */
-    nando: {
-      bpm: 138, swing: 0.1,
+    /* ---- Recording 2. E minor, night shift, a long wait. ---- */
+    wait: {
+      bpm: 84, swing: 0,
       channels: [
-        { name: "bass", type: "square", gain: 0.2, dur: 0.2,
-          pattern: P(`a2 . a2 a2 . a2 . . g2 . g2 g2 . g2 . .
-                      f2 . f2 f2 . f2 . . e2 . e2 e2 . e2 e2 .`) },
-        { name: "arp", wave: "p12", gain: 0.05, dur: 0.13, send: 0.36,
-          pattern: P(`a4 e5 a5 e5 a4 e5 a5 e5 g4 d5 g5 d5 g4 d5 g5 d5
-                      f4 c5 f5 c5 f4 c5 f5 c5 e4 b4 e5 b4 e4 b4 e5 g5`) },
-        { name: "lead", wave: "p25", gain: 0.1, dur: 0.55, send: 0.3,
-          pattern: P(`.  .  e5 .  a5 .  .  g5 e5 .  .  .  d5 .  .  .
-                      .  .  d5 .  g5 .  .  f5 d5 .  .  .  c5 .  .  .
-                      .  .  c5 .  f5 .  .  e5 c5 .  .  .  b4 .  .  .
-                      e5 .  .  d5 c5 .  b4 .  a4 .  .  .  .  .  .  .`) },
+        { name: "bass", type: "triangle", gain: 0.22, dur: 1.5,
+          pattern: P(`e2 . . . . . . . c2 . . . . . . .
+                      g2 . . . . . . . d2 . . . . . . .`) },
+        { name: "arp", wave: "p12", gain: 0.05, dur: 0.5, send: 0.5,
+          pattern: P(`e4 .  g4 .  b4 .  g4 .  c4 .  e4 .  g4 .  e4 .
+                      g4 .  b4 .  d5 .  b4 .  d4 .  f#4 . a4 .  f#4 .`) },
+        { name: "lead", wave: "p50", gain: 0.08, dur: 2.0, send: 0.55, vib: 4,
+          pattern: P(`b4 .  .  .  .  .  .  .  a4 .  .  .  g4 .  .  .
+                      d5 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
+                      b4 .  .  .  c5 .  .  .  b4 .  .  .  a4 .  .  .
+                      g4 .  .  .  .  .  f#4 . .  .  .  .  .  .  .  .`) },
         { name: "perc", drums: true,
-          pattern: P(`K . h h S . h . K K h . S . h h
-                      K . h h S . h . K K h . S h H .`) }
+          pattern: P(`. . . . . . . . . . . . h . . .
+                      . . . . . . . . . . . . h . . .`) }
       ]
     },
 
-    /* ---- Mysti. E Phrygian, slow, cryptic, 47 tabs open. ---- */
-    mysti: {
-      bpm: 88, swing: 0,
+    /* ---- Recording 3. G major, careful, then sure of itself. ---- */
+    form: {
+      bpm: 116, swing: 0.1,
       channels: [
-        { name: "bass", type: "triangle", gain: 0.23, dur: 1.6,
-          pattern: P(`e2 . . . . . . . . . . . . . . .
-                      f2 . . . . . . . . . . . . . . .
-                      e2 . . . . . . . . . . . . . . .
-                      d2 . . . . . . . . . . . . . . .`) },
-        { name: "arp", wave: "p12", gain: 0.055, dur: 0.5, send: 0.5,
-          pattern: P(`e4 .  b4 .  .  g4 .  .  c5 .  .  b4 .  .  .  .
-                      f4 .  c5 .  .  a4 .  .  c5 .  .  a4 .  .  .  .
-                      e4 .  b4 .  .  g4 .  .  b4 .  .  e5 .  .  .  .
-                      d4 .  a4 .  .  f4 .  .  a4 .  .  .  .  .  .  .`) },
-        { name: "lead", wave: "p50", gain: 0.085, dur: 2.0, send: 0.55, vib: 4,
-          pattern: P(`b4 .  .  .  .  .  .  .  c5 .  .  .  .  .  .  .
-                      a4 .  .  .  .  .  .  .  .  .  .  .  .  .  .  .
-                      g4 .  .  .  .  .  b4 .  e5 .  .  .  .  .  .  .
-                      d5 .  .  c5 .  .  b4 .  .  .  .  .  .  .  .  .`) },
+        { name: "bass", type: "triangle", gain: 0.22, dur: 0.3,
+          pattern: P(`g2 . . g2 . . d3 . e2 . . e2 . . b2 .
+                      c3 . . c3 . . g2 . d3 . . d3 . . f#2 .`) },
+        { name: "arp", wave: "p25", gain: 0.05, dur: 0.2, send: 0.3,
+          pattern: P(`g4 b4 d5 b4 g4 b4 d5 b4 e4 g4 b4 g4 e4 g4 b4 g4
+                      c5 e5 g5 e5 c5 e5 g5 e5 d5 f#5 a5 f#5 d5 f#5 a5 f#5`) },
+        { name: "lead", wave: "p50", gain: 0.1, dur: 0.9, send: 0.35, vib: 5,
+          pattern: P(`d5 .  .  .  b4 .  .  .  e5 .  .  d5 b4 .  .  .
+                      c5 .  .  .  e5 .  .  .  d5 .  .  .  .  .  .  .
+                      g5 .  .  .  f#5 . e5 .  d5 .  .  b4 .  .  .  .
+                      c5 .  .  e5 d5 .  .  .  g4 .  .  .  .  .  .  .`) },
         { name: "perc", drums: true,
-          pattern: P(`. . . . . . h . . . . . . . . .
-                      . . . . . . h . . . . . . . h .`) }
+          pattern: P(`K . h . S . h . K . h . S . h h
+                      K . h . S . h . K K h . S . H .`) }
       ]
     },
 
@@ -407,19 +403,25 @@ window.AUDIO = (function () {
     if (!ensure()) return;
     resume();
     if (playing && playing.key === key) return;
-    stopMusic(0.5);
+    /* One track at a time: the old one fades out completely before the
+     * new one starts, so two never sound together. */
+    const FADE = 0.45;
+    const hadMusic = !!playing;
+    stopMusic(FADE);
     if (!key || !TRACKS[key]) return;
 
+    const start = ac.currentTime + (hadMusic ? FADE + 0.05 : 0.08);
     const gain = ac.createGain();
     gain.gain.setValueAtTime(0.0001, ac.currentTime);
-    gain.gain.exponentialRampToValueAtTime(1, ac.currentTime + 0.9);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(1, start + 0.6);
     gain.connect(musicBus);
 
     playing = {
       key: key,
       def: TRACKS[key],
       step: 0,
-      nextTime: ac.currentTime + 0.08,
+      nextTime: start,
       gain: gain,
       timer: setInterval(pump, TICK)
     };
@@ -545,6 +547,72 @@ window.AUDIO = (function () {
     [0.15, 0.35, 0.6, 0.9].forEach((d, i) =>
       tone({ at: t + d, dur: 0.14, freq: 440 + i * 220, wave: "p12",
              gain: 0.055, bus: sfxBus, send: 0.3 }));
+  };
+
+  /** The printer: a carriage buzz and a feed of paper. */
+  S.printer = () => {
+    const t = at();
+    for (let i = 0; i < 6; i++) {
+      tone({ at: t + i * 0.11, dur: 0.08, freq: 180 + (i % 2) * 40, type: "square", gain: 0.035, bus: sfxBus });
+      hit({ at: t + i * 0.11, dur: 0.06, freq: 3200, gain: 0.03, bus: sfxBus });
+    }
+    hit({ at: t + 0.7, dur: 0.3, freq: 2000, sweep: 600, gain: 0.05, bus: sfxBus });
+  };
+
+  /** A relay clicking over: the facility thinking. */
+  S.relay = () => {
+    const t = at();
+    hit({ at: t, dur: 0.02, freq: 4000, gain: 0.09, filter: "bandpass", q: 3, bus: sfxBus });
+    hit({ at: t + 0.05, dur: 0.02, freq: 2600, gain: 0.07, filter: "bandpass", q: 3, bus: sfxBus });
+  };
+
+  /** Paper sliding, folding, being handed over. */
+  S.paper = () => hit({ at: at(), dur: 0.16, freq: 1800, sweep: 4200, gain: 0.06,
+                        filter: "bandpass", q: 0.7, bus: sfxBus });
+
+  /** A rubber stamp coming down. */
+  S.stamp = () => {
+    const t = at();
+    tone({ at: t, dur: 0.12, freq: 120, glide: 60, type: "sine", gain: 0.2, bus: sfxBus });
+    hit({ at: t, dur: 0.07, freq: 900, gain: 0.12, filter: "lowpass", bus: sfxBus });
+  };
+
+  /** Filing: the klonk of a drawer. */
+  S.file = () => {
+    const t = at();
+    tone({ at: t, dur: 0.25, freq: 210, glide: 150, type: "triangle", gain: 0.16, bus: sfxBus });
+    hit({ at: t, dur: 0.1, freq: 600, gain: 0.1, filter: "lowpass", bus: sfxBus });
+    tone({ at: t + 0.05, dur: 0.3, freq: 420, type: "sine", gain: 0.05, bus: sfxBus, send: 0.3 });
+  };
+
+  S.erase = () => {
+    const t = at();
+    for (let i = 0; i < 5; i++) hit({ at: t + i * 0.09, dur: 0.07, freq: 2600, sweep: 1400, gain: 0.05, filter: "bandpass", bus: sfxBus });
+  };
+  S.fold = S.paper;
+  S.creak = () => tone({ at: at(), dur: 0.35, freq: 140, glide: 95, wave: "p12", gain: 0.05, bus: sfxBus });
+  S.drip = () => {
+    const t = at();
+    tone({ at: t, dur: 0.08, freq: 1400, glide: 700, type: "sine", gain: 0.08, bus: sfxBus });
+    tone({ at: t + 0.18, dur: 0.07, freq: 1200, glide: 600, type: "sine", gain: 0.06, bus: sfxBus });
+  };
+  S.card = () => {
+    const t = at();
+    tone({ at: t, dur: 0.3, freq: 523, wave: "p25", gain: 0.06, bus: sfxBus, send: 0.4 });
+    tone({ at: t + 0.12, dur: 0.4, freq: 784, wave: "p25", gain: 0.06, bus: sfxBus, send: 0.4 });
+  };
+  /** The two hands meeting. */
+  S.spark = () => {
+    const t = at();
+    hit({ at: t, dur: 0.08, freq: 3000, gain: 0.14, bus: sfxBus });
+    [784, 988, 1175, 1568].forEach((f, i) =>
+      tone({ at: t + 0.04 + i * 0.06, dur: 0.5, freq: f, wave: "p50", gain: 0.07, bus: sfxBus, send: 0.5 }));
+  };
+  /** Three cold notes. Nobody in Sector 7C wrote them. */
+  S.motif = () => {
+    const t = at();
+    [[0, 659], [0.55, 622], [1.1, 494]].forEach(([d, f]) =>
+      tone({ at: t + d, dur: 1.2, freq: f, type: "sine", gain: 0.12, bus: sfxBus, send: 0.6, hold: true, attack: 0.02 }));
   };
 
   /* ------------------------------------------------------------------
