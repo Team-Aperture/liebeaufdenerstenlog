@@ -618,6 +618,15 @@ async function main() {
     ok(s.role === "img" && /Zeile 2 ist frei\.$/.test(s.label) && !/Zeile 2 ist leer/.test(s.label), "the page is described, and says line 2 is free");
     ok(s.value === "" && s.named && /Bleistift/.test(s.hint) && /nur in diesem Browser/.test(s.hint), "there is a labelled field for line 2, and it says where the entry stays");
     ok(s.said.length === 0 && s.saved === "", "nothing is written and nobody comments yet");
+    const lay = () => page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect(), $ = (id) => document.getElementById(id);
+      const h = Array.from(document.querySelectorAll("#coordsText .coords-half")).map(r), box = r($("coordsText")), pic = r($("rewardPage")), left = r(document.querySelector(".reward-left")), col = r(document.querySelector(".reward-col"));
+      return { halves: h.length, whole: h.every((x) => x.height < box.height && x.left >= box.left - 0.5 && x.right <= box.right + 0.5), oneLineEach: h.every((x) => x.height <= 1.6 * parseFloat(getComputedStyle($("coordsText")).fontSize)),
+               pageInColumn: pic.left >= left.left - 0.5 && pic.right <= left.right + 0.5, gap: col.left - pic.right, side: Math.abs(col.top - left.top) < 40 };
+    });
+    let L = await lay();
+    ok(L.halves === 2 && L.whole && L.oneLineEach, "the coordinates break between north and east at most, never inside a number");
+    ok(L.side && L.pageInColumn && L.gap >= 16, "desktop: the page keeps to its own column beside the coordinates (gap " + Math.round(L.gap) + "px)");
     const blinkA = s.pic; await wait(page, 600);
     ok((await line2(page)).pic !== blinkA, "the free line has a blinking cursor");
     await page.focus("#line2Input");
@@ -681,6 +690,11 @@ async function main() {
     await page.tap("#btnCoords"); await wait(page, 350);
     s = await line2(page);
     ok(!s.wide, "phone: nothing sticks out sideways");
+    const LP = await page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect(), box = r(document.getElementById("coordsText")), h = Array.from(document.querySelectorAll("#coordsText .coords-half")).map(r);
+      return { n: h.length, inside: h.every((x) => x.left >= box.left - 0.5 && x.right <= box.right + 0.5), lines: h.length === 2 ? (Math.abs(h[0].top - h[1].top) < 2 ? 1 : 2) : 0, lineH: h.every((x) => x.height <= 1.6 * parseFloat(getComputedStyle(document.getElementById("coordsText")).fontSize)) };
+    });
+    ok(LP.n === 2 && LP.inside && LP.lineH, "phone: north and east each stay whole on their own line (" + LP.lines + " lines)");
     const box = await page.evaluate(() => { const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { l: b.left, r: b.right, h: b.height, t: b.top }; };
       return { inp: r("line2Input"), btn: r("line2Write"), pic: r("rewardPage"), font: parseFloat(getComputedStyle(document.getElementById("line2Input")).fontSize), vw: innerWidth }; });
     ok(box.inp.l >= 0 && box.btn.r <= box.vw + 0.5 && box.inp.r <= box.btn.l + 0.5, "phone: the field and its button share one row inside the screen");

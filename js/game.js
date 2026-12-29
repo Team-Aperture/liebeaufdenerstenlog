@@ -942,7 +942,11 @@
     const col = el("div", "reward-col");
     col.appendChild(el("p", "reward-lead", s.finished || save.everFinished ? u.rewardLead : u.legacyLead));
     col.appendChild(el("p", "coords-label", u.coordsLabel));
-    const c = el("p", "coords", coords.pretty);
+    /* the two halves are kept whole: on a narrow screen the line breaks between north and east */
+    const c = el("p", "coords");
+    const halves = /^(\S.*?) ([EW] .*)$/.exec(coords.pretty);
+    if (halves) c.append(el("span", "coords-half", halves[1]), " ", el("span", "coords-half", halves[2]));
+    else c.textContent = coords.pretty;
     c.id = "coordsText";
     c.tabIndex = 0;
     col.appendChild(c);
@@ -1015,8 +1019,10 @@
     const pic = $("rewardPage"), boxR = $("reward");
     if (!pic || !pic.width) return;
     const wide = document.body.classList.contains("wide");
-    const avail = Math.min((boxR.clientWidth || 320) - 32, wide ? 440 : 560);
-    fitCanvas(pic, pic.width, pic.height, avail, 280, 4);
+    const room = (boxR.clientWidth || 320) - 32;
+    fitCanvas(pic, pic.width, pic.height, wide ? Math.min(room * 0.54, 440) : Math.min(room, 560), 280, 4);
+    /* beside the coordinates, the column is as wide as the page; the field and the remarks line up with it */
+    pic.parentNode.style.width = wide ? pic.style.width : "";
   }
 
   function drawLine2() {

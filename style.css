@@ -467,6 +467,7 @@ body.wide .panel { padding-left: calc(22px + var(--safe-left)); padding-right: c
   -webkit-user-select: all;
   overflow-wrap: anywhere;
 }
+.coords-half { white-space: nowrap; }
 .reward-actions, .reward-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .reward-actions .btn { flex: 1 1 auto; }
 .reward-meta { display: grid; gap: 4px; font-size: 12px; }
@@ -501,7 +502,7 @@ body:not(.wide) .line2-label { position: absolute; width: 1px; height: 1px; marg
 .line2-hint { align-self: stretch; color: var(--text-dim); font-size: 11px; line-height: 1.4; }
 .reward-left .remarks { align-self: stretch; }
 body.wide .reward-body { flex-direction: row; align-items: flex-start; gap: 24px; }
-body.wide .reward-left { flex: none; width: min(46%, 440px); }
+body.wide .reward-left { flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
