@@ -9,7 +9,7 @@
   <title>Liebe auf den ersten Log</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -183,20 +183,24 @@
   </p>
 </noscript>
 
-<script src="js/coords.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/art.js"></script>
-<script src="js/logo.js"></script>
-<script src="js/emblem.js"></script>
-<script src="js/iso.js"></script>
-<script src="js/actors.js"></script>
-<script src="js/room.js"></script>
-<script src="js/story.js"></script>
-<script src="js/puzzles.js"></script>
-<script src="js/logic.js"></script>
-<script src="js/progress.js"></script>
-<script src="js/boards.js"></script>
-<script src="js/stage.js"></script>
-<script src="js/game.js"></script>
+<!-- The "?v=5" behind every file: browsers that still had an earlier release of the game
+     stored were handing out its old scripts under the bare addresses. With the marker they
+     fetch these instead. sw.js ignores the marker; it does not have to change when the
+     coordinates do. -->
+<script src="js/coords.js?v=5"></script>
+<script src="js/audio.js?v=5"></script>
+<script src="js/art.js?v=5"></script>
+<script src="js/logo.js?v=5"></script>
+<script src="js/emblem.js?v=5"></script>
+<script src="js/iso.js?v=5"></script>
+<script src="js/actors.js?v=5"></script>
+<script src="js/room.js?v=5"></script>
+<script src="js/story.js?v=5"></script>
+<script src="js/puzzles.js?v=5"></script>
+<script src="js/logic.js?v=5"></script>
+<script src="js/progress.js?v=5"></script>
+<script src="js/boards.js?v=5"></script>
+<script src="js/stage.js?v=5"></script>
+<script src="js/game.js?v=5"></script>
 </body>
 </html>

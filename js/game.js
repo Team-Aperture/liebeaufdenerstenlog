@@ -32,6 +32,14 @@
     set(k, v) { try { localStorage.setItem(k, v); return true; } catch (_) { storageOk = false; return false; } }
   };
 
+  /* one flag that only has to live until the page has loaded itself again */
+  const RESUME = "liebe-auf-den-ersten-log/resume";
+  const session = {
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (_) { /* then the title screen shows again, no harm */ } },
+    take(k) { try { const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v; } catch (_) { return null; } }
+  };
+  const resumeAfterUpdate = session.take(RESUME) === "1";
+
   const navLang = (navigator.language || "de").toLowerCase().indexOf("de") === 0 ? "de" : "en";
   const loaded = PROGRESS.load(store.get(K.v5), store.get(K.v4), store.get(K.v3), navLang);
   let save = loaded.save;
@@ -1381,7 +1389,24 @@
     else if (save.sound) AUDIO.music(musicFor());
   });
 
+  /* a page that loaded itself again because of an update goes straight back to where it was */
+  if (resumeAfterUpdate && save.started) { skipTitleIntro(); enterGame(); }
+
+  /* ---------------- the stored copy, and updates to it ----------------
+   * The service worker hands out the files it has stored, all from one
+   * release. When a newer release has arrived and takes over, what is on
+   * screen may be older than what is stored: the owner may just have
+   * changed the coordinates. So the page loads itself again, once.
+   * Nothing is lost, the save is written after every step. */
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    const hadWorker = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadWorker || reloading) return;          /* on a first visit nothing older is on screen */
+      reloading = true;
+      if (screen === "game") session.set(RESUME, "1");
+      location.reload();
+    });
     window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
   }
 })();

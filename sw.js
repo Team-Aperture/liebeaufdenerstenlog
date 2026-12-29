@@ -7,11 +7,18 @@
  * cached shell when the network is unavailable.
  *
  * Bump CACHE when you publish a new build (or change the cache config)
- * so returning players do not get a stale copy.
+ * so returning players do not get a stale copy. A page that is open when
+ * the new copy takes over loads itself again, once (see game.js), so
+ * nobody keeps looking at old coordinates.
  * ===================================================================== */
 "use strict";
 
-const CACHE = "liebe-auf-den-ersten-log-v10";
+const CACHE = "liebe-auf-den-ersten-log-v11";
+
+/* index.html asks for its files with "?v=5" at the end, so that browsers
+ * holding an earlier release fetched the new ones. Here the marker is
+ * ignored: the stored js/game.js also answers for js/game.js?v=5. */
+const ANY_QUERY = { ignoreSearch: true };
 
 const ASSETS = [
   "./",
@@ -75,7 +82,7 @@ self.addEventListener("fetch", (event) => {
 
   /* Everything else: cache first, it never changes within a build. */
   event.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+    caches.match(req, ANY_QUERY).then((hit) => hit || fetch(req).then((res) => {
       if (res && res.status === 200 && res.type === "basic") {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));
