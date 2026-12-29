@@ -35,13 +35,34 @@
   /* one flag that only has to live until the page has loaded itself again */
   const RESUME = "liebe-auf-den-ersten-log/resume";
   const session = {
-    set(k, v) { try { sessionStorage.setItem(k, v); } catch (_) { /* then the title screen shows again, no harm */ } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (_) { /* the history entry carries it as well, see below */ } },
     take(k) { try { const v = sessionStorage.getItem(k); sessionStorage.removeItem(k); return v; } catch (_) { return null; } }
   };
-  const resumeAfterUpdate = session.take(RESUME) === "1";
+
+  /* When the page loads itself again after an update, the game in progress goes along in
+   * the history entry, which a reload keeps. Storage is not enough for that: some in-app
+   * browsers have none, and a full one silently stops taking the save. What was carried is
+   * taken out again at once, so nothing is left lying in the entry. */
+  const CARRY = "liebe-auf-den-ersten-log/carry";
+  const carried = (() => {
+    try {
+      const state = history.state, c = state && state[CARRY];
+      if (!c) return null;
+      history.replaceState(null, "");
+      const o = JSON.parse(c.save);
+      return o && o.v === 5 ? { save: c.save, resume: !!c.resume } : null;
+    } catch (_) { return null; }
+  })();
+  function carryOverReload(inGame) {
+    try { history.replaceState({ [CARRY]: { save: JSON.stringify(save), resume: !!inGame } }, ""); } catch (_) { /* then what is stored has to do */ }
+  }
+  const flagged = session.take(RESUME) === "1";
+  const resumeAfterUpdate = flagged || !!(carried && carried.resume);
 
   const navLang = (navigator.language || "de").toLowerCase().indexOf("de") === 0 ? "de" : "en";
-  const loaded = PROGRESS.load(store.get(K.v5), store.get(K.v4), store.get(K.v3), navLang);
+  /* what was carried is this page's own state at the moment it loaded itself again: never older than what is stored */
+  const stored5 = store.get(K.v5);
+  const loaded = PROGRESS.load(carried ? carried.save : stored5, store.get(K.v4), store.get(K.v3), navLang);
   let save = loaded.save;
   if (loaded.backupCorrupt) store.set(K.corrupt, loaded.backupCorrupt);
   save.line2 = BOARDS.cleanName(save.line2);          /* only what the page can show */
@@ -50,6 +71,7 @@
     PROGRESS.sync(save);
     store.set(K.v5, JSON.stringify(save));
   }
+  if (carried) persist();                             /* written down again, if it can be by now */
 
   const ui = () => STORY.ui[save.lang];
   const tr = (pair) => (pair ? pair[save.lang] : "");
@@ -1502,14 +1524,19 @@
    * release. When a newer release has arrived and takes over, what is on
    * screen may be older than what is stored: the owner may just have
    * changed the coordinates. So the page loads itself again, once.
-   * Nothing is lost, the save is written after every step. */
+   * Nothing is lost: the save is written after every step, and the game
+   * in progress is carried over the reload as well, for browsers that
+   * could not write it. */
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
     const hadWorker = !!navigator.serviceWorker.controller;
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadWorker || reloading) return;          /* on a first visit nothing older is on screen */
       reloading = true;
-      if (screen === "game") session.set(RESUME, "1");
+      const inGame = screen === "game";
+      if (inGame) session.set(RESUME, "1");
+      persist();
+      carryOverReload(inGame);
       location.reload();
     });
     window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
