@@ -5,20 +5,20 @@ and `GC-CODE` with your cache's code. The HTML block at the bottom is what you
 actually paste into the geocaching.com listing editor. The platform allows a
 conservative subset of HTML, and this stays inside it.
 
-Everything here is spoiler-free: it says what kind of game it is, not what
-happens in it.
+Everything here is spoiler-free: it says what kind of game it is and how it
+starts, not how it ends.
 
 ---
 
 ## Kurzbeschreibung / Short description
 
-**DE**  Die Koordinaten oben sind nicht die Dose. Sektor 7C der
-Kalibrierungsanlage hat ein Formular mit zwei Unterschriften und Platz für eine.
-Drei Aufzeichnungen ablegen, zehn Ziffern bekommen.
+**DE**  Die Koordinaten oben sind nicht die Dose. In Sektor 7C der
+Kalibrierungsanlage behaupten zwei Einheiten, die jeweils andere habe einen
+Cache zuerst gefunden. Das LOG möchte das geklärt haben. Von dir.
 
-**EN**  The posted coordinates are not the cache. Sector 7C of the Calibration
-Facility has a form with two signatures and room for one. File three
-recordings, get ten digits.
+**EN**  The posted coordinates are not the cache. In Sector 7C of the
+Calibration Facility two units each claim that the other one found a cache
+first. The LOG would like that settled. By you.
 
 ---
 
@@ -27,19 +27,23 @@ recordings, get ten digits.
 > **Die Listing-Koordinaten sind nicht die Dose.** Sie sind eine Wiese. Eine
 > schöne Wiese, aber eine Wiese.
 >
-> In Sektor 7C der Kalibrierungsanlage liegt ein Wartungsprotokoll mit einem
-> Problem: Zwei Einheiten haben es unterschrieben, und das Formular hat genau
-> ein Feld dafür. **R-3MI** (groß, grünes Auge, spricht Deutsch) und
-> **V-TGM** (kleiner, rotes Auge, spricht Englisch) sind beide überzeugt, dass
-> das Feld ihnen gehört.
+> Einmal im Jahr gleicht das LOG von Sektor 7C die Logbücher ab. Dieses Jahr
+> findet es genau eine Abweichung: den ersten gemeinsamen Eintrag von
+> **R-3MI** (groß, grünes Auge, spricht Deutsch) und **V-TGM** (eine Kugel,
+> rotes Auge, spricht Englisch). In beiden Logs steht, die jeweils andere
+> Einheit habe die Dose zuerst gefunden. Für zwei Einheiten, die sich um einen
+> Erstfund streiten, hat das LOG ein Verfahren. Für zwei, die ihn sich
+> gegenseitig schenken, hat es keins.
 >
-> Du bist das Archiv. Du sichtest drei Aufzeichnungen, schaust genau hin,
-> spulst vor und zurück, triffst Entscheidungen und legst jede Aufzeichnung
-> ab. Sind alle drei abgelegt, gibt die Anlage die Final-Koordinaten frei.
+> Bis das geklärt ist, müssen die beiden drei Meter Abstand halten. Und weil
+> Einheiten befangen sind und Pflanzen nicht zählen, wirst du zur Prüfperson
+> befördert. Vorübergehend. Unbezahlt.
 >
-> Es gibt nichts zu verlieren: Jede Entscheidung verändert, was passiert und
-> was gesagt wird, und jeder Weg endet mit den Koordinaten. Rund 20–30
-> Minuten.
+> Drei Messungen, drei Rätsel, jedes mit Übungsrunde, klarer Anleitung und
+> Hilfe in drei Stufen. Für jede ausgeschlossene Ursache dürfen die beiden
+> einen Meter näher zusammen. Am Ende gibt das LOG die Final-Koordinaten frei.
+>
+> Es gibt keine Zeitmessung und nichts zu verlieren. Rund 20–30 Minuten.
 >
 > Das Spiel läuft direkt im Browser, auf Handy wie Rechner, mit Maus, Touch
 > oder Tastatur, auf Deutsch und Englisch, ohne Installation und ohne Konto.
@@ -50,9 +54,11 @@ recordings, get ten digits.
 >
 > Am Ende zeigt dir das Spiel die Koordinaten, die Quersumme aller zehn
 > Ziffern zum Selbstkontrollieren, einen Kopier-Knopf und Kartenlinks. Die Dose
-> liegt innerhalb der üblichen Entfernung zu den Listing-Koordinaten.
+> liegt innerhalb der üblichen Entfernung zu den Listing-Koordinaten. Der
+> Umgebungsplan im Spiel ist erfunden; für die Suche gelten nur die
+> Koordinaten.
 >
-> Bitte einen **Stift** mitbringen. Der Stift ist immer das Problem.
+> Bitte einen **Stift** mitbringen. Es wird danach gefragt.
 >
 > *Alle Figuren sind erfunden. Bitte verantwortungsvoll cachen und die Muggel
 > nicht füttern.*
@@ -64,17 +70,22 @@ recordings, get ten digits.
 > **The posted coordinates are not the cache.** They are a field. A nice field,
 > but a field.
 >
-> In Sector 7C of the Calibration Facility there is a maintenance log with a
-> problem: two units signed it, and the form has exactly one box for that.
-> **R-3MI** (tall, green eye, speaks German) and **V-TGM** (shorter, red eye,
-> speaks English) are each quite sure the box is theirs.
+> Once a year the LOG of Sector 7C reconciles the logbooks. This year it finds
+> exactly one deviation: the first entry that **R-3MI** (tall, green eye,
+> speaks German) and **V-TGM** (a sphere, red eye, speaks English) ever made
+> together. Each log says the other unit found the cache first. For two units
+> fighting over a first find, the LOG has a procedure. For two units giving it
+> to each other, it has none.
 >
-> You are the archive. You go through three recordings: look closely, scrub
-> back and forth, make decisions and file each record. Once all three are
-> filed, the facility releases the final coordinates.
+> Until that is settled, the two have to keep three metres apart. And since
+> units are biased and plants do not count, you are promoted to examiner.
+> Temporarily. Unpaid.
 >
-> There is nothing to lose: every decision changes what happens and what gets
-> said, and every path ends with the coordinates. About 20–30 minutes.
+> Three measurements, three puzzles, each with a practice round, clear
+> instructions and three stages of help. For every cause you rule out, the two
+> may stand a metre closer. At the end the LOG releases the final coordinates.
+>
+> Nothing is timed and there is nothing to lose. About 20–30 minutes.
 >
 > It runs in the browser on phone or desktop, with mouse, touch or keyboard, in
 > German and English, with no install and no account. It also works offline:
@@ -85,9 +96,10 @@ recordings, get ten digits.
 >
 > At the end you get the coordinates, the cross-sum of all ten digits as a
 > self-check, a copy button and map links. The container is within the usual
-> distance of the posted coordinates.
+> distance of the posted coordinates. The site plan in the game is made up;
+> for the search, only the coordinates count.
 >
-> Please bring a **pen**. The pen is always the problem.
+> Please bring a **pen**. You will be asked about it.
 >
 > *All characters are fictional. Please cache responsibly and do not feed the
 > Muggles.*
@@ -100,34 +112,40 @@ recordings, get ten digits.
 <p><strong>Die Listing-Koordinaten sind nicht die Dose.</strong> Sie sind eine
 Wiese. Eine sch&ouml;ne Wiese, aber eine Wiese.</p>
 
-<p>In Sektor 7C der Kalibrierungsanlage liegt ein Wartungsprotokoll mit einem
-Problem: Zwei Einheiten haben es unterschrieben, und das Formular hat genau ein
-Feld daf&uuml;r. <strong>R-3MI</strong> (gro&szlig;, gr&uuml;nes Auge, spricht
-Deutsch) und <strong>V-TGM</strong> (kleiner, rotes Auge, spricht Englisch)
-sind beide &uuml;berzeugt, dass das Feld ihnen geh&ouml;rt.</p>
+<p>Einmal im Jahr gleicht das LOG von Sektor 7C die Logb&uuml;cher ab. Dieses
+Jahr findet es genau eine Abweichung: den ersten gemeinsamen Eintrag von
+<strong>R-3MI</strong> (gro&szlig;, gr&uuml;nes Auge, spricht Deutsch) und
+<strong>V-TGM</strong> (eine Kugel, rotes Auge, spricht Englisch). In beiden
+Logs steht, die jeweils andere Einheit habe die Dose zuerst gefunden.</p>
 
-<p>Du bist das Archiv. Sichte drei Aufzeichnungen, triff Entscheidungen und
-lege jede Aufzeichnung ab. Sind alle drei abgelegt, gibt die Anlage die
-Final-Koordinaten frei. Es gibt nichts zu verlieren: Jeder Weg endet mit den
-Koordinaten. Rund 20&ndash;30 Minuten.</p>
+<p>Bis das gekl&auml;rt ist, m&uuml;ssen die beiden drei Meter Abstand halten.
+Und weil Einheiten befangen sind und Pflanzen nicht z&auml;hlen, wirst du zur
+Pr&uuml;fperson bef&ouml;rdert. Vor&uuml;bergehend. Unbezahlt.</p>
+
+<p>Drei Messungen, drei R&auml;tsel, jedes mit &Uuml;bungsrunde, klarer
+Anleitung und Hilfe in drei Stufen. Am Ende gibt das LOG die Final-Koordinaten
+frei. Keine Zeitmessung, nichts zu verlieren. Rund 20&ndash;30 Minuten.</p>
 
 <p><a href="LINK"><strong>&#9654; Hier spielen / Play here</strong></a></p>
 
 <p>L&auml;uft im Browser auf Handy und Rechner, mit Maus, Touch oder Tastatur,
 auf Deutsch und Englisch, ohne Installation, ohne Konto, und auch offline. Am
 Ende bekommst du die Koordinaten, die Quersumme aller zehn Ziffern zur
-Selbstkontrolle, einen Kopier-Knopf und Kartenlinks.</p>
+Selbstkontrolle, einen Kopier-Knopf und Kartenlinks. Der Umgebungsplan im Spiel
+ist erfunden; f&uuml;r die Suche gelten nur die Koordinaten.</p>
 
 <hr>
 
-<p><strong>The posted coordinates are not the cache.</strong> Two units signed
-one maintenance log, and the form has room for one signature. You are the
-archive: go through three recordings, make decisions, file all three, and the
-facility releases the final coordinates. Every path ends with the coordinates.
-About 20&ndash;30 minutes, in German and English, on phone or desktop.</p>
+<p><strong>The posted coordinates are not the cache.</strong> In Sector 7C of
+the Calibration Facility, two units each claim that the other one found a cache
+first. Until that is settled they have to keep three metres apart, and you are
+promoted to examiner (temporarily, unpaid). Three measurements, three puzzles
+with practice rounds and help, and at the end the LOG releases the final
+coordinates. About 20&ndash;30 minutes, in German and English, on phone or
+desktop. The site plan in the game is made up; only the coordinates count.</p>
 
-<p>Bitte einen Stift mitbringen. Der Stift ist immer das Problem. /
-Please bring a pen. The pen is always the problem.</p>
+<p>Bitte einen Stift mitbringen. Es wird danach gefragt. /
+Please bring a pen. You will be asked about it.</p>
 
 <p><small>Alle Figuren sind erfunden. Bitte verantwortungsvoll cachen und die
 Muggel nicht f&uuml;ttern. / All characters are fictional. Please cache
@@ -141,6 +159,10 @@ responsibly and do not feed the Muggles.</small></p>
 - **Replace the demo final first.** The repository ships with a demo
   configuration. Run `tools/setup.html`, paste the block into `js/coords.js`
   and bump `CACHE` in `sw.js` (see the README).
+- **Line 1 of the logbook.** The story ends with a logbook whose first line
+  holds two names, each in the other one's handwriting, and tells the player
+  that a line is waiting for them. If you like, put that page into the real
+  container: "R-3MI + V-TGM" on line 1, and leave the rest to the finders.
 - **Additional waypoints.** Set the parking / trailhead waypoints as usual. The
   game only produces the final.
 - **Attributes.** Worth setting: *Available 24/7*, *Needs maintenance
@@ -156,5 +178,5 @@ responsibly and do not feed the Muggles.</small></p>
   posted coordinates (2 miles / ~3.2 km on geocaching.com). Set
   `distanceFromPostedMeters` if you would like the game to show solvers how far
   out it is.
-- **Earlier players.** Anyone who already earned the final in the previous
+- **Earlier players.** Anyone who already earned the final in an earlier
   version of the game keeps it. Their saved progress is left untouched.

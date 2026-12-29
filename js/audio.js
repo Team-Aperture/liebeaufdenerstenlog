@@ -608,11 +608,64 @@ window.AUDIO = (function () {
     [784, 988, 1175, 1568].forEach((f, i) =>
       tone({ at: t + 0.04 + i * 0.06, dur: 0.5, freq: f, wave: "p50", gain: 0.07, bus: sfxBus, send: 0.5 }));
   };
-  /** Three cold notes. Nobody in Sector 7C wrote them. */
+  /** Three slow notes for the end of a reconciliation. */
   S.motif = () => {
     const t = at();
     [[0, 659], [0.55, 622], [1.1, 494]].forEach(([d, f]) =>
       tone({ at: t + d, dur: 1.2, freq: f, type: "sine", gain: 0.12, bus: sfxBus, send: 0.6, hold: true, attack: 0.02 }));
+  };
+
+  /* ---- Sektor 7C, the log room ---- */
+  /** The LOG is satisfied. */
+  S.ok = () => {
+    const t = at();
+    tone({ at: t, dur: 0.09, freq: 784, wave: "p25", gain: 0.08, bus: sfxBus });
+    tone({ at: t + 0.08, dur: 0.16, freq: 1175, wave: "p25", gain: 0.08, bus: sfxBus, send: 0.3 });
+  };
+  /** The LOG is not, but writes it down anyway. */
+  S.nope = () => {
+    const t = at();
+    tone({ at: t, dur: 0.1, freq: 196, wave: "p12", gain: 0.09, bus: sfxBus });
+    tone({ at: t + 0.1, dur: 0.16, freq: 147, wave: "p12", gain: 0.09, bus: sfxBus });
+  };
+  /** A plug going into a socket. */
+  S.plug = () => {
+    const t = at();
+    hit({ at: t, dur: 0.03, freq: 2200, gain: 0.1, filter: "bandpass", q: 2, bus: sfxBus });
+    tone({ at: t + 0.01, dur: 0.07, freq: 330, type: "triangle", gain: 0.1, bus: sfxBus });
+  };
+  /** A sign being turned round on its hook. */
+  S.flip = () => {
+    const t = at();
+    hit({ at: t, dur: 0.05, freq: 1500, sweep: 3200, gain: 0.06, filter: "bandpass", q: 0.8, bus: sfxBus });
+    tone({ at: t + 0.04, dur: 0.05, freq: 520, wave: "p25", gain: 0.06, bus: sfxBus });
+  };
+  /** One step along a path. */
+  S.step = () => {
+    const t = at();
+    hit({ at: t, dur: 0.04, freq: 700, gain: 0.08, filter: "lowpass", bus: sfxBus });
+    hit({ at: t + 0.11, dur: 0.04, freq: 900, gain: 0.06, filter: "lowpass", bus: sfxBus });
+  };
+  /** A mug pushed across the floor with one foot. */
+  S.slide = () => hit({ at: at(), dur: 0.9, freq: 500, sweep: 1500, gain: 0.05, filter: "bandpass", q: 1.4, bus: sfxBus });
+  /** A sphere leaving the ground. */
+  S.whoosh = () => {
+    const t = at();
+    hit({ at: t, dur: 0.22, freq: 600, sweep: 3600, gain: 0.07, filter: "bandpass", q: 0.9, bus: sfxBus });
+    tone({ at: t, dur: 0.2, freq: 220, glide: 520, type: "sine", gain: 0.07, bus: sfxBus });
+  };
+  /** A board is in order. */
+  S.solved = () => {
+    const t = at();
+    [523, 659, 784, 1047].forEach((f, i) =>
+      tone({ at: t + i * 0.07, dur: 0.3, freq: f, wave: "p25", gain: 0.07, bus: sfxBus, send: 0.4 }));
+  };
+  /** The neon tube catching. */
+  S.neon = () => {
+    const t = at();
+    [0, 0.09, 0.2].forEach((d) => hit({ at: t + d, dur: 0.03, freq: 5200, gain: 0.07, filter: "highpass", bus: sfxBus }));
+    tone({ at: t + 0.26, dur: 1.2, freq: 1175, type: "sine", gain: 0.06, bus: sfxBus, send: 0.6, attack: 0.05, hold: true });
+    tone({ at: t + 0.26, dur: 1.2, freq: 1480, type: "sine", gain: 0.04, bus: sfxBus, send: 0.6, attack: 0.05, hold: true });
   };
 
   /* ------------------------------------------------------------------
