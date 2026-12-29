@@ -440,6 +440,13 @@ body.wide .panel { padding-left: calc(22px + var(--safe-left)); padding-right: c
 .protocol-list li::before { content: counter(p, decimal-leading-zero); position: absolute; left: 0; color: var(--text-dim); }
 .protocol-list li.red { color: var(--salmon); }
 
+/* are you sure */
+.confirm { position: fixed; inset: 0; z-index: 50; background: rgba(7, 8, 13, 0.86); display: flex; padding: 16px; }
+.confirm-box { margin: auto; width: 100%; max-width: 420px; background: var(--panel); border: 1px solid var(--line-hi); border-left: 3px solid var(--amber); padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.confirm-box p { color: var(--text-hi); }
+.confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.confirm-actions .btn { flex: 1 1 auto; }
+
 /* target data */
 .reward { align-items: center; }
 .reward > * { width: 100%; max-width: 760px; }

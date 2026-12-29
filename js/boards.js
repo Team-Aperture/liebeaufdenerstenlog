@@ -242,12 +242,10 @@
       const p = R.slots[so[e[0]]], q = R.slots[so[e[1]]];
       line(b, p[0], p[1] + 2, q[0], q[1] + 2, C.S1, 2);
     });
-    R.edges.forEach((e, i) => {
+    R.edges.forEach((e) => {
       const p = R.slots[so[e[0]]], q = R.slots[so[e[1]]];
       const col = CABLE[e[2]];
-      const lit = !!v.badEdges[i];
       line(b, p[0], p[1], q[0], q[1], e[2] === "green" ? (n) => (n % 4 === 3 ? col.b : col.a) : col.a, 2);
-      void lit;
     });
     /* plugs */
     R.plugs.forEach((plug, id) => {

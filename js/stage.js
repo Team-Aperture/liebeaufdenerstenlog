@@ -68,7 +68,6 @@
 
     /* -------------------------------------------------------------- */
     function set(v) {
-      const prev = view;
       view = Object.assign({}, view, v);
       if (view.light !== lightTo) {
         if (view.reduced || !placed) { lightFrom = lightTo = view.light; lightT = 1; }
@@ -81,7 +80,6 @@
         if (!placed || view.reduced) { a.x = a.tx; a.y = a.ty; a.walking = false; }
       }
       placed = true;
-      void prev;
     }
 
     function fx(name) {
@@ -178,15 +176,13 @@
 
     function put(x, y, c) { if (x >= 0 && y >= 0 && x < W && y < H) frame[y * W + x] = c; }
 
-    /** A small mug on the floor, pushed along the line. */
+    /** A small mug on the floor: pushed along the line from one unit to the other, where it
+     *  stays until the two stand together again and it has been picked up. */
     function drawTea() {
-      if (!view.tea) return;
-      const an = ROOM.anchors(1);
-      let t = 1;
-      if (fxs.tea >= 0) t = Math.min(1, fxs.tea / 1.2);
-      else if (view.dist !== 1) return;
+      if (!view.tea || view.dist === 0) return;
+      const t = fxs.tea >= 0 ? Math.min(1, fxs.tea / 1.2) : 1;
       const e = t * t * (3 - 2 * t);
-      const x0 = an.vtgm.x + 3, y0 = an.vtgm.y - 1, x1 = an.r3mi.x - 4, y1 = an.r3mi.y + 5;
+      const x0 = actors.vtgm.x + 3, y0 = actors.vtgm.y - 1, x1 = actors.r3mi.x - 4, y1 = actors.r3mi.y + 5;
       const wx = x0 + (x1 - x0) * e, wy = y0 + (y1 - y0) * e;
       const sx = Math.round(wx - wy) - OX, sy = Math.round((wx + wy) / 2) - OY;
       const body = [[0, -3], [1, -3], [2, -3], [0, -2], [1, -2], [2, -2], [0, -1], [1, -1], [2, -1]];

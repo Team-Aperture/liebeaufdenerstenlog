@@ -47,7 +47,7 @@
     table:   [20, 56, 0, 36, 72, 13],
     plant:   [122, 92, 0, 136, 106, 26],
     tins:    [1, 91, 44, 10, 109, 50],
-    sign:    [20, 0, 49, 126, 1, 57],
+    sign:    [18, 0, 49, 132, 1, 57],
     crt:     [16, 15, 21, 40, 15, 39],
     lamp:    [46, 4, 44, 50, 8, 50],
     line:    [LINE.cx - 22, LINE.cy - 22, 0, LINE.cx + 22, LINE.cy + 22, 1]
@@ -110,13 +110,45 @@
     else if (f.v < 10.2) { f.mat = M.STEEL; f.alb = 0.7; }
   }
 
+  /* Lettering on the walls. The house font is three pixels wide, in which M
+   * and W read as H; on signs that name things those two get five. */
+  const WIDE = {
+    M: ["#...#", "##.##", "#.#.#", "#...#", "#...#"],
+    W: ["#...#", "#...#", "#.#.#", "##.##", "#...#"]
+  };
+  const glyphW = (ch) => (WIDE[ch] ? 5 : 3);
+  function letterWidth(text) {
+    let w = 0;
+    for (let i = 0; i < text.length; i++) w += glyphW(text[i]) + 1;
+    return Math.max(0, w - 1);
+  }
+  /** Is this fragment ink of `text`, written upright along the wall from (u0, vTop)? */
+  function lettering(f, text, u0, vTop) {
+    const slope = f.tag === FACE.RIGHT ? -1 : 1;
+    let du = f.u - u0;
+    if (du < 0) return false;
+    for (let i = 0; i < text.length; i++) {
+      const gw = glyphW(text[i]);
+      if (du < gw + 1) {
+        const gx = Math.floor(du);
+        if (gx >= gw) return false;
+        const ly = Math.floor(vTop - f.v + slope * 0.5 * du + 0.5);
+        if (ly < 0 || ly >= 5) return false;
+        const wide = WIDE[text[i]];
+        return wide ? wide[ly][gx] === "#" : K.glyphBits(text[i])[ly * 3 + gx] === 1;
+      }
+      du -= gw + 1;
+    }
+    return false;
+  }
+
   /** A small engraved plate with a word on it. */
   function plate(f, text, u0, v0) {
-    const w = K.textWidth(text) + 4;
+    const w = letterWidth(text) + 3;
     if (!K.inRect(f, u0, v0, w, 8)) return false;
     K.steel(f, 0.34, 330);
     if (f.v < v0 + 0.8 || f.v > v0 + 7.2) f.alb = 0.22;
-    K.sign(f, text, u0 + 2, v0 + 6.5, 0.95, M.PAPER);
+    if (lettering(f, text, u0 + 1.5, v0 + 6.5)) { f.mat = M.PAPER; f.alb = 0.95; }
     return true;
   }
 
@@ -126,12 +158,12 @@
     if (f.v >= b[2] && f.v <= b[5] && f.u >= b[0] && f.u <= b[3]) {
       K.steel(f, 0.3, 310);
       if (f.v < b[2] + 0.8 || f.v > b[5] - 0.8 || f.u < b[0] + 1 || f.u > b[3] - 1) f.alb = 0.18;
-      const u0 = b[0] + 4, vTop = b[5] - 1.6;
-      if (K.sign(f, MOTTO_A, u0, vTop, 0.9, M.PAPER)) return true;
-      const ub = u0 + MOTTO_A.length * K.ADVANCE;
-      if (K.stencil(f, MOTTO_B, ub, vTop)) { f.mat = M.PINK_FLAT; f.alb = 0.86; return true; }
+      const u0 = b[0] + 3, vTop = b[5] - 1.6;
+      if (lettering(f, MOTTO_A, u0, vTop)) { f.mat = M.PAPER; f.alb = 0.9; return true; }
+      const ub = u0 + letterWidth(MOTTO_A) + 1;
+      if (lettering(f, MOTTO_B, ub, vTop)) { f.mat = M.PINK_FLAT; f.alb = 0.86; return true; }
       // VERBESSERN had ten letters, VERLIEBEN has nine. The tenth became a heart.
-      const du = f.u - (ub + MOTTO_B.length * K.ADVANCE + 1);
+      const du = f.u - (ub + letterWidth(MOTTO_B) + 2);
       if (du >= 0 && du < 5) {
         const gx = Math.floor(du), ly = Math.floor(vTop - f.v + 0.5 * du + 0.5);
         if (ly >= 0 && ly < 5 && HEART5[ly][gx] === "#") { f.mat = M.PINK_FLAT; f.alb = 0.86; }
@@ -151,7 +183,7 @@
   }
 
   function leftShader(f) {
-    if (plate(f, "STECKFELD", W - BOX.panel[4] - 1, 51)) return true;
+    if (plate(f, "STECKFELD", W - BOX.panel[4] + 2, 51)) return true;
     if (plate(f, "WER IST WER", W - BOX.chart[4] - 6, 51)) return true;
     wall(f, 320);
     return true;
@@ -264,11 +296,9 @@
       });
     }
     // three small containers on top: a petling, a nano and something with five stars
-    const t = BOX.tins;
     s.cylV(4, 94, 1.5, 44, 50, (f) => { f.mat = M.COLD; f.alb = f.tag === TAG.CYL_TOP ? 0.5 : 0.72; if (f.v > 4.6) { f.mat = M.RED_PAINT; f.alb = 0.7; } return true; });
     s.cylV(6, 100, 1.0, 44, 45.6, (f) => { f.mat = M.STEEL; f.alb = 0.8; return true; });
     s.box(2.5, 103.5, 44, 7.5, 108, 47.5, (f) => { f.mat = M.COPPER; f.alb = 0.5; K.bevel(f, 0.2); if (f.tag === FACE.RIGHT && Math.abs(f.u - 2.2) < 0.7 && Math.abs(f.v - 1.8) < 0.7) { f.mat = M.HAZARD; f.alb = 0.95; } return true; });
-    void t;
   }
 
   function clock(s) {
@@ -402,7 +432,7 @@
     { id: "panel", box: BOX.panel },
     { id: "chart", box: BOX.chart },
     { id: "map", box: BOX.map },
-    { id: "sign", box: [82, 0, 49, 126, 1, 57] },
+    { id: "sign", box: [84, 0, 49, 132, 1, 57] },
     { id: "heart", box: BOX.heart },
     { id: "door", box: [114, 0, 0, 136, 0, 40] },
     { id: "lockers", box: [0, 90, 4, 11, 110, 42] },

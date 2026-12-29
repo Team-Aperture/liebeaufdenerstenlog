@@ -18,7 +18,8 @@
  *
  * RULES (tests/run.js enforces them)
  *   - every line exists in both languages and is at most 190 characters
- *   - no conversation is shorter than three lines
+ *   - a scene, and the first look at anything, is at least three lines;
+ *     looking again may be one full sentence
  *   - jokes are said out loud; nobody has to guess what was meant
  *
  * A LINE may carry:
@@ -88,6 +89,10 @@
       freshNotice: "Die Geschichte wurde neu geschrieben. Dein alter Spielstand ist noch da und wurde nicht angerührt, aber das neue Spiel beginnt von vorn.",
       corruptNotice: "Der Spielstand ließ sich nicht lesen. Eine Kopie wurde zurückgelegt, das Spiel beginnt neu.",
       confirmReplay: "Von vorn beginnen? Freigegebene Zieldaten bleiben freigegeben.",
+      yesReplay: "Von vorn",
+      yesReset: "Alles löschen",
+      no: "Nein, zurück",
+      langFull: "Sprache: Deutsch",
       confirmReset: "Wirklich alles löschen? Auch die freigegebenen Zieldaten. Sprache und Ton bleiben.",
 
       menu: "Menü",
@@ -211,6 +216,10 @@
       freshNotice: "The story has been rewritten. Your old save is still there and has not been touched, but the new game starts from the beginning.",
       corruptNotice: "The save could not be read. A copy has been kept, and the game starts afresh.",
       confirmReplay: "Start from the beginning? Released target data stays released.",
+      yesReplay: "Start over",
+      yesReset: "Erase everything",
+      no: "No, go back",
+      langFull: "Language: English",
       confirmReset: "Really erase everything? The released target data too. Language and sound stay.",
 
       menu: "Menu",
@@ -394,8 +403,8 @@
 
   scenes["pro.case"] = {
     lines: [
-      LOG("ZUM VORGANG. LOG R-3MI, EINTRAG 1: »ERSTFUND DER DOSE DURCH V-TGM.« LOG V-TGM, EINTRAG 1: »FIRST TO FIND: R-3MI.«",
-          "TO THE MATTER. LOG R-3MI, ENTRY 1: “ERSTFUND DER DOSE DURCH V-TGM.” LOG V-TGM, ENTRY 1: “FIRST TO FIND: R-3MI.”", { fx: "crt:eintrag" }),
+      LOG("ZUM VORGANG. LOG R-3MI, EINTRAG 1: »ERSTFUND: V-TGM.« LOG V-TGM, EINTRAG 1: »FIRST TO FIND: R-3MI.« AUF DEUTSCH: ERSTFUND, R-3MI.",
+          "TO THE MATTER. LOG R-3MI, ENTRY 1: “ERSTFUND: V-TGM.” IN ENGLISH: FIRST FIND, V-TGM. LOG V-TGM, ENTRY 1: “FIRST TO FIND: R-3MI.”", { fx: "crt:eintrag" }),
       LOG("ZWEI EINHEITEN BEANSPRUCHEN DENSELBEN ERSTFUND. JEDE FÜR DIE ANDERE. DIESER FALL IST NICHT VORGESEHEN. VORGESEHEN IST STREIT.",
           "TWO UNITS CLAIM THE SAME FIRST FIND. EACH ON BEHALF OF THE OTHER. THIS CASE IS NOT PROVIDED FOR. WHAT IS PROVIDED FOR IS AN ARGUMENT."),
       RM("Wir können streiten! Also: V-TGM hat die Dose zuerst gefunden. So. Jetzt ist V-TGM dran.",

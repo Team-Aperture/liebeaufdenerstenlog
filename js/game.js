@@ -236,6 +236,7 @@
     placeHot();
     layoutCard();
     if (st().open) layoutBoard();
+    if (modal === "reward") renderReward();
   }
 
   /* ------------------------------------------------------------------
@@ -818,6 +819,8 @@
       $("menuSound").setAttribute("aria-pressed", String(save.sound));
       $("menuMotion").textContent = u.motion + ": " + (reduced() ? u.motionLess : u.motionFull);
       $("menuMotion").setAttribute("aria-pressed", String(reduced()));
+      $("menuLang").textContent = u.langFull + " → " + u.lang;
+      $("menuLang").setAttribute("aria-label", u.langName);
       $("menuReplay").textContent = u.replay;
       $("menuTitleBtn").textContent = u.toTitle;
       $("menuNote").textContent = (storageOk ? u.saved : u.noStorage) + " " + u.offlineReady;
@@ -1062,7 +1065,6 @@
     $("titleHeading").replaceChildren(document.createTextNode(u.cacheNameLines[0]), document.createElement("br"), document.createTextNode(u.cacheNameLines[1]));
     $("titleSub").textContent = u.subtitle;
     $("titleNeed").textContent = u.titleNeed;
-    const inProgress = save.started && !s.finished;
     $("btnContinue").hidden = !save.started;
     $("btnContinue").textContent = s.finished ? u.lookAround : u.resume;
     $("btnStart").textContent = save.started ? u.replay : u.start;
@@ -1087,7 +1089,6 @@
       $("titleNoticeText").textContent = notice === "legacy" ? u.legacyNote : notice === "corrupt" ? u.corruptNotice : u.freshNotice;
       $("btnNoticeOk").textContent = u.ok;
     }
-    void inProgress;
   }
 
   function showTitle() {
@@ -1117,10 +1118,37 @@
     if (!quiet) { render(); layout(); focusPrimary(); }
   }
 
+  /* A question in the page itself: browser pop-ups are often switched off inside other apps. */
+  let asking = null;
+  function ask(text, yesLabel, onYes) {
+    const back = document.activeElement;
+    asking = { onYes: onYes, back: back };
+    $("confirmText").textContent = text;
+    $("confirmYes").textContent = yesLabel;
+    $("confirmNo").textContent = ui().no;
+    $("confirm").hidden = false;
+    $("app").inert = true;
+    $("titleScreen").inert = true;
+    $("confirmNo").focus({ preventScroll: true });
+  }
+  function answer(yes) {
+    if (!asking) return;
+    const a = asking;
+    asking = null;
+    $("confirm").hidden = true;
+    $("app").inert = false;
+    $("titleScreen").inert = false;
+    if (yes) a.onYes();
+    else if (a.back && a.back.isConnected) a.back.focus({ preventScroll: true });
+  }
+
   function replay() {
     const s = st();
     const midRun = save.started && !s.finished && (s.beat > 0 || (s.play && s.play.i > 0));
-    if (midRun && !confirm(ui().confirmReplay)) return;
+    if (midRun) ask(ui().confirmReplay, ui().yesReplay, doReplay); else doReplay();
+  }
+
+  function doReplay() {
     PROGRESS.replay(save);
     modal = null;
     showAll = false;
@@ -1129,10 +1157,11 @@
   }
 
   function resetEverything() {
-    if (!confirm(ui().confirmReset)) return;
-    save = PROGRESS.resetAll(save);
-    persist();
-    showTitle();
+    ask(ui().confirmReset, ui().yesReset, () => {
+      save = PROGRESS.resetAll(save);
+      persist();
+      showTitle();
+    });
   }
 
   function toggleLang() {
@@ -1146,6 +1175,7 @@
     /* after a click on the language button, Enter should carry on with the story,
      * not switch the language back */
     if (byPointer && !modal && !st().open) focusPrimary();
+    if (modal === "menu") $("menuLang").focus({ preventScroll: true });
   }
 
   function toggleSound() {
@@ -1166,7 +1196,7 @@
   /* ------------------------------------------------------------------
    * Loop
    * ------------------------------------------------------------------ */
-  let lastTs = 0, slow = 0, wasBusy = false;
+  let lastTs = 0, slow = 0, wasBusy = false, frameDue = 1;
 
   function loop(ts) {
     const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
@@ -1182,10 +1212,15 @@
         pushView();
       }
       stage.tick(dt * 1000);
-      stage.draw();
-      const busy = stage.busy();
-      if (busy || wasBusy) placeHot();
-      wasBusy = busy;
+      frameDue += dt;
+      const covered = !!modal || !!st().open;
+      if (!covered && frameDue >= 1 / 24) {
+        frameDue = 0;
+        stage.draw();
+        const busy = stage.busy();
+        if (busy || wasBusy) placeHot();
+        wasBusy = busy;
+      }
     }
     requestAnimationFrame(loop);
   }
@@ -1228,6 +1263,9 @@
   $("menuSound").addEventListener("click", toggleSound);
   $("menuMotion").addEventListener("click", toggleMotion);
   $("menuReplay").addEventListener("click", replay);
+  $("menuLang").addEventListener("click", toggleLang);
+  $("confirmYes").addEventListener("click", () => answer(true));
+  $("confirmNo").addEventListener("click", () => answer(false));
   $("menuTitleBtn").addEventListener("click", showTitle);
   $("boardClose").addEventListener("click", boardClose);
   $("boardUndo").addEventListener("click", () => boardAct({ t: "undo" }));
@@ -1282,6 +1320,7 @@
     else if (enter) gameKey = false;
     if (enter && e.repeat) { e.preventDefault(); return; }
 
+    if (asking) { if (e.key === "Escape") { e.preventDefault(); answer(false); } return; }
     if (screen === "title") {
       if (enter && !onControl) {
         e.preventDefault();

@@ -193,7 +193,7 @@ async function playThrough(page, R) {
           const after = await probe(page);
           if (after.kind === "room" && after.hot.find((h) => h.id === f.id && h.fresh)) {
             /* something nearer answered the tap: use the name list instead, as a player would */
-            if (!(await page.locator("#things").isVisible())) { await page.tap ? null : null; await press('#choices button[data-key="2"]'); await wait(page, 260); }
+            if (!(await page.locator("#things").isVisible())) { await press('#choices button[data-key="2"]'); await wait(page, 260); }
             await press('#things .chip[data-id="' + f.id + '"]');
             await wait(page, 80);
           }
@@ -335,10 +335,23 @@ async function main() {
     ok(await coordsMatch(page), "target data straight from the title");
     await page.click("#rewardBack"); await wait(page, 200);
     ok(await page.locator("#titleScreen").isVisible(), "and back to the title");
-    page.once("dialog", (d) => d.accept());
     await page.click("#btnStart"); await wait(page, 400);
     p = await probe(page);
     ok(p.beat === 0 && p.kind === "line" && p.coordsBtn, "playing again starts over and keeps the target data open");
+    /* a run in progress asks first, in the page itself */
+    for (let i = 0; i < 3; i++) { await page.keyboard.press("Enter"); await wait(page, 40); await page.keyboard.press("Enter"); await wait(page, 60); }
+    await page.keyboard.press("Escape"); await wait(page, 120);
+    await page.click("#menuReplay"); await wait(page, 120);
+    ok(await page.locator("#confirm").isVisible() && await page.evaluate(() => document.activeElement.id === "confirmNo" && document.getElementById("app").inert), "starting over in the middle of a run asks first; the safe answer has the focus");
+    await page.keyboard.press("Escape"); await wait(page, 120);
+    ok(!(await page.locator("#confirm").isVisible()) && (await probe(page)).kind === "menu" && (await probe(page)).rec >= 1, "Escape says no and changes nothing");
+    await page.click("#menuLang"); await wait(page, 120);
+    ok((await probe(page)).lang === "en" && /Language: English/.test(await page.locator("#menuLang").textContent()), "the menu switches language too");
+    await page.click("#menuLang"); await wait(page, 120);
+    await page.click("#menuReplay"); await wait(page, 120);
+    await page.click("#confirmYes"); await wait(page, 300);
+    p = await probe(page);
+    ok(p.beat === 0 && p.kind === "line" && /^LOG 7C\. JÄHRLICHER/.test(p.text) && p.coordsBtn, "yes starts over");
     await ctx.close();
   }
 

@@ -148,6 +148,7 @@
       <button id="menuProtocol" class="btn" type="button"></button>
       <button id="menuSound" class="btn" type="button" aria-pressed="false"></button>
       <button id="menuMotion" class="btn" type="button" aria-pressed="false"></button>
+      <button id="menuLang" class="btn" type="button"></button>
       <button id="menuReplay" class="btn" type="button"></button>
       <button id="menuTitleBtn" class="btn" type="button"></button>
     </div>
@@ -163,6 +164,17 @@
     <p id="protocolHint" class="menu-note"></p>
     <ol id="protocolList" class="protocol-list"></ol>
   </section>
+</div>
+
+<!-- ===================== ARE YOU SURE ===================== -->
+<div id="confirm" class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmText" hidden>
+  <div class="confirm-box">
+    <p id="confirmText"></p>
+    <div class="confirm-actions">
+      <button id="confirmYes" class="btn danger" type="button"></button>
+      <button id="confirmNo" class="btn primary" type="button"></button>
+    </div>
+  </div>
 </div>
 
 <noscript>
