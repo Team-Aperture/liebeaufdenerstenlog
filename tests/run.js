@@ -18,6 +18,7 @@
  *   - the coordinate adapter feeds the owner's decoder the shape it
  *     expects, and the setup tool round-trips (leading zeros included)
  *   - the room, the boards and the pictures build without a browser
+ *   - the page and the service worker name the same files
  *
  * The coordinates themselves are never printed: checks compare digits
  * with each other, and the codec tests use synthetic values only.
@@ -1091,6 +1092,22 @@ check("every board draws in every state, and what can be pressed lies on it", ()
   PUZZLES.ids.forEach((id) => STORY.boards[id].legend.forEach((g) => ok(BOARDS.icon(g.icon).d.some((v) => v !== 255), id + ": legend sign " + g.icon + " exists")));
   ok(BOARDS.page(true, true).d.some((v) => v === KA.C.PINK) && !BOARDS.page(false, false).d.some((v) => v === KA.C.PINK), "the page shows the free line only when it is free");
   ok(BOARDS.logPortrait(true, true).d.length === 1024, "the LOG has a face of 32 x 32");
+});
+
+check("the page and its stored copy name the same files", () => {
+  const html = read("index.html"), sw = read("sw.js"), game = read("js/game.js");
+  const scripts = (html.match(/<script src="[^"]+"/g) || []).map((x) => x.slice(13, -1));
+  const css = (html.match(/<link rel="stylesheet" href="[^"]+"/g) || []).map((x) => x.slice(29, -1));
+  ok(scripts.length >= 15 && css.length === 1, "the page loads its scripts and one stylesheet");
+  const marks = scripts.concat(css).map((u) => (u.split("?")[1] || ""));
+  ok(marks.every((m) => /^v=\d+$/.test(m)) && new Set(marks).size === 1, "every file is asked for with the same marker, so an earlier stored release cannot answer for it (" + Array.from(new Set(marks)).join() + ")");
+  const listed = (sw.match(/"\.\/[^"]*"/g) || []).map((x) => x.slice(3, -1));
+  scripts.concat(css).forEach((u) => ok(listed.indexOf(u.split("?")[0]) >= 0, u.split("?")[0] + " is kept for offline use"));
+  listed.filter((u) => /\.js$/.test(u)).forEach((u) => ok(scripts.some((sx) => sx.split("?")[0] === u), u + " is still loaded by the page"));
+  ok(/ignoreSearch:\s*true/.test(sw), "the stored copy answers whatever marker the page adds");
+  ok(/const CACHE = "liebe-auf-den-ersten-log-v\d+"/.test(sw), "the stored copy has a version number to raise");
+  ok(/controllerchange/.test(game) && /location\.reload\(\)/.test(game), "a page that is open when a newer copy takes over loads itself again");
+  scripts.forEach((u) => ok(fs.existsSync(path.join(ROOT, u.split("?")[0])), u.split("?")[0] + " exists"));
 });
 
 /* ================================================================== */

@@ -101,9 +101,19 @@ it before you publish.
 
 ### 2. Bump the cache version
 
-In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v10"` to `-v11`,
-`-v12`, and so on. The service worker serves the game offline, so without a
+In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v11"` to `-v12`,
+`-v13`, and so on. The service worker serves the game offline, so without a
 bump a returning player would keep the old coordinates.
+
+With the bump, returning players get the new files by themselves: their
+browser fetches the new copy in the background, and a page that is open at
+that moment loads itself again once and carries on where it was (the save is
+written after every step). Nobody has to clear anything or reload by hand.
+
+The `?v=5` behind the file names in `index.html` is a different thing and
+stays as it is: it made sure that browsers which still had an earlier
+*version of the game* stored fetched the new scripts instead of mixing old
+and new ones.
 
 ### 3. Publish
 
@@ -303,8 +313,10 @@ everything. It reloads and switches language in the middle of lines, choices
 and boards, measures the layout on six screen sizes (whole device pixels per
 game pixel, nothing off screen, the way on always in reach), and covers names
 and focus, old and broken saves, blocked storage, offline use under a
-sub-path, `file://` and the setup round trip. It never prints the
-coordinates.
+sub-path, `file://` and the setup round trip. It also comes back as a visitor
+whose browser still has the previous release stored (served straight from
+git), and as a player in the middle of the game while the owner publishes new
+coordinates. It never prints the coordinates.
 
 ---
 

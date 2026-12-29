@@ -10,7 +10,8 @@
  * running, one touch-only on a phone in English with reduced motion,
  * looking at everything on the way. It also reloads and switches
  * language in the middle of lines, choices and boards, measures the
- * layout on six screens, and loads old, broken and blocked saves.
+ * layout on six screens, loads old, broken and blocked saves, and comes
+ * back as a visitor whose browser still has an earlier release stored.
  *
  * It never prints the coordinates: it only checks that the page shows
  * exactly what the decoder in the page produces. Screenshots blank the
@@ -21,6 +22,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const cp = require("child_process");
 
 let chromium;
 try { ({ chromium } = require("playwright")); }
@@ -648,8 +650,8 @@ async function main() {
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await wait(page, 900);
     const listed = fs.readFileSync(path.join(ROOT, "sw.js"), "utf8").match(/"\.\/js\/[a-z]+\.js"/g).map((x) => x.slice(6, -1)).sort();
-    const used = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/src="js\/[a-z]+\.js"/g).map((x) => x.slice(8, -1)).sort();
-    ok(listed.join() === used.join(), "the offline list names exactly the scripts the page loads");
+    const used = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").match(/src="js\/[a-z]+\.js[^"]*"/g).map((x) => x.slice(8, -1).split("?")[0]).sort();
+    ok(used.length >= 15 && listed.join() === used.join(), "the offline list names exactly the scripts the page loads");
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForSelector(".title.ready");
@@ -674,6 +676,98 @@ async function main() {
     await ctx.close();
   }
 
+  /* ---------------- a browser that still has an earlier release stored ---------------- */
+  section("Coming back with an earlier release stored");
+  {
+    /* The release before this story (its service worker called itself v9), straight from git.
+     * Without git, or in a shallow clone that does not reach back that far, this part is skipped. */
+    const REV = "bcf035e";
+    let haveOld = true;
+    try { cp.execFileSync("git", ["-C", ROOT, "cat-file", "-e", REV + "^{commit}"], { stdio: "ignore" }); } catch (_) { haveOld = false; }
+    if (!haveOld) console.log("  (skipped: the earlier release " + REV + " is not in this clone)");
+    else {
+      let mode = "old";
+      const coordsNow = fs.readFileSync(path.join(ROOT, "js/coords.js"), "utf8");
+      const coordsNext = coordsNow.replace(/gcCode:\s*"[^"]*"/, 'gcCode: "GCTEST1"');
+      ok(coordsNext !== coordsNow, "the stand-in for an owner's update differs from what is there");
+      const srv2 = http.createServer((req, res) => {
+        let u = decodeURIComponent(req.url.split("?")[0]);
+        if (u.endsWith("/")) u += "index.html";
+        const rel = u.replace(/^\/+/, "");
+        let body = null;
+        if (mode === "old") { try { body = cp.execFileSync("git", ["-C", ROOT, "show", REV + ":" + rel], { stdio: ["ignore", "pipe", "ignore"] }); } catch (_) { body = null; } }
+        else {
+          const f = path.join(ROOT, path.normalize(rel));
+          if (f.indexOf(ROOT) === 0 && fs.existsSync(f) && fs.statSync(f).isFile()) body = fs.readFileSync(f);
+          /* "next": the owner has put in other coordinates and raised the number in sw.js */
+          if (mode === "next" && rel === "js/coords.js") body = Buffer.from(coordsNext);
+          if (mode === "next" && rel === "sw.js") body = Buffer.from(String(body).replace(/(liebe-auf-den-ersten-log-v)(\d+)/, (m, a, n) => a + (+n + 1)));
+        }
+        if (body == null) { res.writeHead(404); res.end(); return; }
+        const send = () => { res.writeHead(200, { "content-type": TYPES[path.extname(rel)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(body); };
+        /* the owner's update reaches the browser a moment after the page is up, as it does on a real connection */
+        if (mode === "next" && rel === "sw.js") setTimeout(send, 1500); else send();
+      });
+      await new Promise((r) => srv2.listen(0, "127.0.0.1", r));
+      const base2 = "http://127.0.0.1:" + srv2.address().port;
+      const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, locale: "de-DE", reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      const errs = watch(page, "UPGRADE");
+      let loads = 0;
+      page.on("framenavigated", (f) => { if (f === page.mainFrame()) loads++; });
+      const stored = () => page.evaluate(() => caches.keys()).catch(() => []);
+      const settle = async (want) => {                    /* wait until the page has loaded itself again and only one copy is stored */
+        for (let i = 0; i < 60; i++) {
+          const k = await stored();
+          if (loads >= want && k.length === 1 && await page.locator(".title.ready, #app:not([hidden])").count().catch(() => 0)) return k;
+          await wait(page, 250);
+        }
+        return stored();
+      };
+
+      await page.goto(base2 + "/index.html");
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await wait(page, 1200);
+      const before = await stored();
+      ok(before.length === 1 && await page.evaluate(() => !!navigator.serviceWorker.controller && typeof SCENES === "object"), "the earlier release is installed and in charge (" + before.join() + ")");
+
+      /* the new release is published; the visitor comes back */
+      mode = "new"; errs.length = 0; loads = 0;
+      await page.goto(base2 + "/index.html");
+      await wait(page, 600);
+      ok(await page.evaluate(() => typeof STORY === "object" && Array.isArray(STORY.beats) && typeof STAGE === "object" && !!document.getElementById("btnStart").textContent),
+         "the very first load after the update already runs the new game, not a mix of old and new files");
+      ok(errs.length === 0, "and without an error (" + errs.slice(0, 2).join(" | ") + ")");
+      const after = await settle(2);
+      ok(after.length === 1 && after[0] !== before[0], "the stored copy has been replaced (" + after.join() + ")");
+      ok(loads === 2, "the page loaded itself again exactly once when the new copy took over (" + loads + ")");
+      await page.waitForSelector(".title.ready");
+      await page.click("#btnStart"); await wait(page, 400);
+      for (let i = 0; i < 3; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      const mid = await probe(page);
+      ok(mid.kind === "line" && mid.beat === 0, "and the game plays");
+      ok(await page.evaluate(() => GEO.config.gcCode !== "GCTEST1"), "(still with the coordinates as published)");
+
+      /* the owner changes the coordinates and raises the number in sw.js; the player is in the middle of the game */
+      mode = "next"; errs.length = 0; loads = 0;
+      await page.reload();
+      await page.waitForSelector(".title.ready");
+      await page.click("#btnContinue"); await wait(page, 200);
+      ok((await probe(page)).text === mid.text, "the player carries on with the game while the update is still on its way");
+      const later = await settle(2);
+      ok(later.length === 1 && later[0] !== after[0], "an owner's update replaces the stored copy again (" + later.join() + ")");
+      for (let i = 0; i < 40 && !(await page.evaluate(() => typeof GEO === "object" && GEO.config.gcCode === "GCTEST1").catch(() => false)); i++) await wait(page, 250);
+      ok(await page.evaluate(() => GEO.config.gcCode === "GCTEST1"), "after it, the page shows the owner's new data without anybody reloading by hand");
+      const back = await probe(page);
+      ok(back.kind === "line" && back.text === mid.text, "and the player is back on the same line, not on the title screen");
+      ok(errs.length === 0, "no errors on the way (" + errs.slice(0, 2).join(" | ") + ")");
+      await wait(page, 1500);
+      ok(loads <= 2, "it does not keep reloading (" + loads + ")");
+      await ctx.close();
+      srv2.close();
+    }
+  }
+
   /* ---------------- owner setup round trip ---------------- */
   section("Owner setup (synthetic coordinates with leading zeros)");
   {
@@ -693,7 +787,7 @@ async function main() {
     ok(patched !== original, "setup: the block slots into coords.js");
     const game = await ctx.newPage();
     allErrors.push(...watch(game, "SETUP-GAME"));
-    await game.route("**/js/coords.js", (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: patched }));
+    await game.route(/\/js\/coords\.js(\?.*)?$/, (r) => r.fulfill({ status: 200, contentType: "text/javascript", body: patched }));
     await game.goto(base + "/index.html");
     /* a game that is one line from its end, so the ending itself opens the data */
     await game.evaluate((k) => localStorage.setItem(k + "v5", JSON.stringify({ v: 5, lang: "en", started: true,
@@ -704,7 +798,8 @@ async function main() {
     await game.keyboard.press("Enter"); await wait(game, 80);
     await game.keyboard.press("Enter"); await wait(game, 300);
     const shown = await game.locator("#coordsText").textContent().catch(() => "");
-    ok(/48° 01\.002/.test(shown) && /009° 00\.045/.test(shown), "setup → game: the made-up final comes back intact (" + shown + ")");
+    /* never print what is shown: if the stand-in was not served, that would be the real thing */
+    ok(/48° 01\.002/.test(shown) && /009° 00\.045/.test(shown), "setup → game: the made-up final (" + SYNTH + ") comes back intact");
     await ctx.close();
   }
 
