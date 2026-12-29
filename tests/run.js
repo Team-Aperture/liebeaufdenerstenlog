@@ -86,6 +86,7 @@ function allLines() {
     Object.keys(B.wrong || {}).forEach((k) => B.wrong[k].forEach((l, i) => add(l, id + ".wrong." + k + "#" + i, "board")));
   });
   STORY.helpBarks.forEach((l, i) => add(l, "helpBarks#" + i, "board"));
+  Object.keys(STORY.line2).forEach((k) => STORY.line2[k].forEach((l, i) => add(l, "line2." + k + "#" + i, "line2")));
   return out;
 }
 const LINES = allLines();
@@ -115,7 +116,7 @@ check("the LOG speaks in capitals, never says “ich”, and says “Sie”", ()
   ok(log.length > 100, "the LOG has a lot to say (" + log.length + ")");
   log.forEach(({ l, where }) => {
     LANGS.forEach((L) => {
-      const t = l.text[L].replace(/\{[nm]\}/g, "");
+      const t = l.text[L].replace(/\{(?:[nm]|name)\}/g, "");
       /* quoted speech and the two JA/NEIN words may keep their own case */
       const own = t.replace(/[»“][^«”]*[«”]/g, "");
       ok(own === own.toUpperCase(), where + " (" + L + "): capitals");
@@ -177,7 +178,7 @@ check("moods, clips, effects, sounds and record keys all exist", () => {
   Object.keys(STORY.record).forEach((k) => {
     const fromLine = LINES.some((x) => x.l.logged === k);
     const head = k.split(".")[0];
-    const fromLogic = logic.indexOf('"' + k + '"') >= 0 || logic.indexOf('"' + head + '." + ') >= 0;
+    const fromLogic = logic.indexOf('"' + k + '"') >= 0 || logic.indexOf('"' + head + '." + ') >= 0 || game.indexOf('LOGIC.record(st(), "' + k + '")') >= 0;
     ok(fromLine || fromLogic, "record line " + k + " is written somewhere");
     LANGS.forEach((L) => ok(STORY.record[k][L] === STORY.record[k][L].toUpperCase(), "record " + k + " (" + L + ") is in capitals"));
   });
@@ -257,6 +258,63 @@ check("the main path is well-formed", () => {
     });
   }
   Object.keys(STORY.scenes).forEach((k) => ok(!!used[k], "scene " + k + " can be reached"));
+});
+
+check("nobody in the story knows what a geocache is (it is set before KA-III)", () => {
+  /* In KA-III the "Dose" is H1-HATZZ's idea and new to everyone else. So here R-3MI and V-TGM
+     find a survey point, and the logbook lying there is regulations. The interface and the
+     listing may say cache; what is said in the story may not. */
+  const WORDS = /\bDOSEN?\b|CACHE|\bFTF\b|ERSTFUND|FIRST TO FIND|FIRST FIND|PETLING|\bNANOS?\b|\bTINS?\b|MUGGEL|MUGGLE|TAUSCHGEGENST|TRAVEL ?BUG|GEOCOIN/i;
+  const ORDINARY = /DOSE KAFFEE|TIN OF COFFEE/gi;              // a tin of coffee is a tin of coffee
+  const said = [];
+  const walk = (v, where, key) => {
+    if (typeof v === "string") { if (key === "de" || key === "en") said.push([v, where]); return; }
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, where + "[" + i + "]", key)); return; }
+    if (v && typeof v === "object") Object.keys(v).forEach((k) => walk(v[k], where + "." + k, k));
+  };
+  ["beats", "goalAfter", "scenes", "objects", "boards", "helpBarks", "record", "line2"].forEach((k) => walk(STORY[k], k, k));
+  Object.keys(STORY.crt).forEach((k) => STORY.crt[k].forEach((r) => said.push([r, "crt." + k])));
+  LANGS.forEach((L) => ["subtitle", "cardPage", "cardPageAlt", "rewardLead", "legacyLead", "roomFree", "line2Hint", "bootLines", "kicker"].forEach((k) =>
+    [].concat(STORY.ui[L][k]).forEach((t) => said.push([String(t), "ui." + L + "." + k]))));
+  /* what the boards say about a position */
+  PUZZLES.ids.forEach((id) => LANGS.forEach((L) => {
+    const P = PUZZLES.get(id);
+    [0, 1].forEach((r) => (STORY.boards[id].status(L, P.view(P.fresh(r)), STORY.boards[id]) || []).forEach((x) => said.push([x.text, id + ".status"])));
+  }));
+  ok(said.length > 900, "everything that is said was looked at (" + said.length + " texts)");
+  said.forEach(([t, where]) => ok(!WORDS.test(t.replace(ORDINARY, "")), where + ": “" + t.slice(0, 70) + "” is cacher talk"));
+  ok(said.some(([t]) => /MESSPUNKT 7C-0001/.test(t)) && said.some(([t]) => /SURVEY POINT 7C-0001/.test(t)), "what the two found is survey point 7C-0001");
+  ok(!/"FTF"/.test(read("js/boards.js")), "the logbook page does not say FTF either");
+  /* and nobody from the later games is around yet, not even by accident (H1 is somebody's name there) */
+  said.forEach(([t, where]) => ok(!/\bH1\b|HATZZ|GUN1|Z0TTL|N3-CR0W|L-UX\b/i.test(t), where + ": “" + t.slice(0, 60) + "” names somebody from KA-III"));
+});
+
+check("line 2 of the logbook: what the examiner may write there", () => {
+  const clean = BOARDS.cleanName;
+  ok(clean("  wald  läufer 77 ") === "WALD LÄUFER 77", "capitals, single spaces, umlauts stay");
+  ok(clean("José Ñandú") === "JOSE NANDU" && clean("Straße") === "STRASSE", "accents come off, ß becomes SS");
+  ok(clean("☃ 你好 🙂") === "" && clean("") === "" && clean(null) === "" && clean(undefined) === "", "what cannot be written is left out; nothing stays nothing");
+  ok(clean("a".repeat(50)).length === BOARDS.NAME_MAX && BOARDS.NAME_MAX === 20, "twenty characters at most");
+  ok(clean("1234567890123456789 x") === "1234567890123456789", "a cut never ends in a space");
+  ok(clean(clean("Müller-Lüdenscheidt & Söhne")) === clean("Müller-Lüdenscheidt & Söhne"), "cleaning twice changes nothing");
+  ok(clean("<b>R-3MI</b>") === "<B>R-3MI</B>", "markup is just characters");
+  ok(clean("M".repeat(20)).length < 20 && clean("M".repeat(20)).length >= 12 && clean("I".repeat(20)).length === 20, "wide letters: only as many as fit on the line");
+  /* every remark exists for every kind the classifier knows, and is a conversation */
+  const kinds = { "": null, "   ": null, "Waldfee": "plain", "R-3MI": "r3mi", "r3mi": "r3mi", "V-TGM": "vtgm", " v tgm ": "vtgm", "LOG": "log", "Das LOG": "log", "LOG 7C": "log",
+                  "Pflanze": "plant", "die Topfpflanze": "plant", "the potted plant": "plant", "Prüfperson": "role", "PRUEFPERSON": "role", "Testperson": "role",
+                  "the examiner": "role", "test subject": "role", "LOGAN": "plain", "R-3MI + V-TGM": "plain", "Pflanzenfreund": "plain" };
+  Object.keys(kinds).forEach((n) => ok(LOGIC.line2Kind(clean(n)) === kinds[n], "“" + n + "” is " + kinds[n] + " (" + LOGIC.line2Kind(clean(n)) + ")"));
+  const used = {};
+  Object.keys(kinds).forEach((n) => { if (kinds[n]) used[kinds[n]] = true; });
+  ok(Object.keys(STORY.line2).sort().join() === Object.keys(used).sort().join(), "a remark for every kind, and no remark without one (" + Object.keys(STORY.line2).join() + ")");
+  Object.keys(STORY.line2).forEach((k) => {
+    const ls = STORY.line2[k];
+    ok(ls.length === 3 && ls.map((l) => l.who).sort().join() === "log,r3mi,vtgm", "line2." + k + ": all three say something");
+  });
+  ok(/\{name\}/.test(STORY.line2.plain[0].text.de) && /\{name\}/.test(STORY.line2.plain[0].text.en), "the LOG reads the entry back");
+  ok(!!STORY.record.line2, "and notes it");
+  LANGS.forEach((L) => ["line2Label", "line2Placeholder", "line2Write", "line2Hint", "line2Free"].forEach((k) => ok(typeof STORY.ui[L][k] === "string" && STORY.ui[L][k].length > 3, "ui." + L + "." + k)));
+  LANGS.forEach((L) => ok(/WALDFEE/.test(STORY.ui[L].line2Has("WALDFEE")), "ui." + L + ".line2Has names the entry"));
 });
 
 check("the LOG's small screen fits its text", () => {
@@ -943,8 +1001,18 @@ check("playing again keeps the target data, erasing everything does not bring it
   ok(!save.story.finished && save.story.beat === 0 && save.runs === 1, "the story starts over");
   ok(PROGRESS.canReveal(save) && PROGRESS.finalDigits(save, GEO) === ALL_KEYS, "the target data stays open");
   const goldV3 = JSON.stringify({ started: true, ranks: { petra: "gold", nando: "gold", mysti: "gold" } });
+  save.line2 = "WALDFEE";
+  PROGRESS.replay(save);
+  ok(save.line2 === "WALDFEE", "what was written on line 2 is still there after playing again");
+  ok(PROGRESS.load(JSON.stringify(save), null, null, "de").save.line2 === "WALDFEE", "and after a reload");
   const wiped = PROGRESS.resetAll(save);
   ok(!PROGRESS.canReveal(wiped) && wiped.importedOld && wiped.lang === save.lang, "erasing clears it, keeps the language");
+  ok(wiped.line2 === "", "and leaves line 2 free again");
+  [[42, ""], [null, ""], [["A"], ""], ["x".repeat(99), "x".repeat(20)], ["A\u0000B\nC", "ABC"]].forEach(([bad, want]) => {
+    const odd = clone(save); odd.line2 = bad;
+    ok(PROGRESS.load(JSON.stringify(odd), null, null, "de").save.line2 === want, "an odd line 2 in a save is straightened (" + JSON.stringify(bad).slice(0, 14) + ")");
+  });
+  ok(PROGRESS.load(null, null, goldV3, "de").save.line2 === "", "an imported old save starts with line 2 free");
   const again = PROGRESS.load(JSON.stringify(wiped), null, goldV3, "de").save;
   ok(!PROGRESS.canReveal(again), "and the old save is not imported a second time");
 });
@@ -1091,6 +1159,30 @@ check("every board draws in every state, and what can be pressed lies on it", ()
   ["cross", "screw", "pick", "ok", "no", "swap", "here", "path", "done"].forEach((n) => ok(BOARDS.icon(n).d.some((v) => v !== 255), "legend sign " + n + " is drawn"));
   PUZZLES.ids.forEach((id) => STORY.boards[id].legend.forEach((g) => ok(BOARDS.icon(g.icon).d.some((v) => v !== 255), id + ": legend sign " + g.icon + " exists")));
   ok(BOARDS.page(true, true).d.some((v) => v === KA.C.PINK) && !BOARDS.page(false, false).d.some((v) => v === KA.C.PINK), "the page shows the free line only when it is free");
+  {
+    /* line 2 with an entry: the pencil writes letter by letter, and nothing leaves the page */
+    const empty = BOARDS.page(true, false), ink = (b) => b.d.reduce((n, v, i) => n + (v !== empty.d[i] ? 1 : 0), 0);
+    const pencilOnly = ink(BOARDS.page(true, false, "WALDFEE", 0));
+    let last = -1, grows = true;
+    for (let n = 0; n <= 7; n++) { const b = BOARDS.page(true, false, "WALDFEE", n); const c = b.d.filter((v) => v === KA.C.S5).length; if (c <= last) grows = false; last = c; }
+    ok(grows, "every further letter adds ink");
+    ok(pencilOnly > 0, "the pencil is on the page while it writes");
+    const whole = BOARDS.page(true, false, "WALDFEE");
+    ok(whole.d.join() === BOARDS.page(true, false, "WALDFEE", 7).d.join() && whole.d.join() === BOARDS.page(true, false, "WALDFEE", 99).d.join(), "no count means the whole entry");
+    ["I", "WALDFEE", "MMMMMMMMMMWWWWWWWWWW", "ÄÖÜ ÄÖÜ ÄÖÜ ÄÖÜ ÄÖÜ", "R-3MI + V-TGM", "12345678901234567890"].forEach((name) => {
+      const b = BOARDS.page(true, false, name);
+      ok(b.w === empty.w && b.h === empty.h && b.d.length === empty.d.length, "“" + name + "”: the page keeps its size");
+      let frame = true;
+      for (let x = 0; x < b.w; x++) if (b.d[x] !== empty.d[x] || b.d[(b.h - 1) * b.w + x] !== empty.d[(b.h - 1) * b.w + x]) frame = false;
+      for (let y = 0; y < b.h; y++) if (b.d[y * b.w] !== empty.d[y * b.w] || b.d[y * b.w + b.w - 1] !== empty.d[y * b.w + b.w - 1]) frame = false;
+      ok(frame, "“" + name + "”: nothing is drawn over the frame");
+      /* line 1 is not touched by anything written on line 2 */
+      let line1 = true;
+      for (let y = 0; y < 42; y++) for (let x = 0; x < b.w; x++) if (b.d[y * b.w + x] !== empty.d[y * b.w + x]) line1 = false;
+      ok(line1, "“" + name + "”: line 1 stays as it is");
+      ok(b.d.filter((v) => v === KA.C.S5).length > 4, "“" + name + "”: it is written in pencil grey");
+    });
+  }
   ok(BOARDS.logPortrait(true, true).d.length === 1024, "the LOG has a face of 32 x 32");
 });
 

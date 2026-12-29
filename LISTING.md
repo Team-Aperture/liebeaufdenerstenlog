@@ -12,27 +12,28 @@ starts, not how it ends.
 
 ## Kurzbeschreibung / Short description
 
-**DE**  Die Koordinaten oben sind nicht die Dose. In Sektor 7C der
-Kalibrierungsanlage behaupten zwei Einheiten, die jeweils andere habe einen
-Cache zuerst gefunden. Das LOG möchte das geklärt haben. Von dir.
+**DE**  Der Cache liegt nicht an den Koordinaten oben. In Sektor 7C der
+Kalibrierungsanlage behaupten zwei Einheiten, die jeweils andere habe den
+Messpunkt zuerst gefunden. Das LOG möchte das geklärt haben. Von dir.
 
-**EN**  The posted coordinates are not the cache. In Sector 7C of the
-Calibration Facility two units each claim that the other one found a cache
-first. The LOG would like that settled. By you.
+**EN**  The cache is not at the posted coordinates. In Sector 7C of the
+Calibration Facility two units each claim that the other one found the survey
+point first. The LOG would like that settled. By you.
 
 ---
 
 ## Langbeschreibung — Deutsch
 
-> **Die Listing-Koordinaten sind nicht die Dose.** Sie sind eine Wiese. Eine
-> schöne Wiese, aber eine Wiese.
+> **Der Cache liegt nicht an den Listing-Koordinaten.** Dort ist eine Wiese.
+> Eine schöne Wiese, aber eine Wiese.
 >
 > Einmal im Jahr gleicht das LOG von Sektor 7C die Logbücher ab. Dieses Jahr
 > findet es genau eine Abweichung: den ersten gemeinsamen Eintrag von
 > **R-3MI** (groß, grünes Auge, spricht Deutsch) und **V-TGM** (eine Kugel,
-> rotes Auge, spricht Englisch). In beiden Logs steht, die jeweils andere
-> Einheit habe die Dose zuerst gefunden. Für zwei Einheiten, die sich um einen
-> Erstfund streiten, hat das LOG ein Verfahren. Für zwei, die ihn sich
+> rotes Auge, spricht Englisch). Die beiden sollten damals einen Messpunkt
+> finden, von dem im Plan nur stand: „auf dem Gelände“. In beiden Logs steht,
+> gefunden habe ihn die jeweils andere Einheit. Für zwei Einheiten, die sich
+> um einen Fund streiten, hat das LOG ein Verfahren. Für zwei, die ihn sich
 > gegenseitig schenken, hat es keins.
 >
 > Bis das geklärt ist, müssen die beiden drei Meter Abstand halten. Und weil
@@ -53,8 +54,8 @@ first. The LOG would like that settled. By you.
 > **▶ Hier spielen: LINK**
 >
 > Am Ende zeigt dir das Spiel die Koordinaten, die Quersumme aller zehn
-> Ziffern zum Selbstkontrollieren, einen Kopier-Knopf und Kartenlinks. Die Dose
-> liegt innerhalb der üblichen Entfernung zu den Listing-Koordinaten. Der
+> Ziffern zum Selbstkontrollieren, einen Kopier-Knopf und Kartenlinks. Der
+> Cache liegt innerhalb der üblichen Entfernung zu den Listing-Koordinaten. Der
 > Umgebungsplan im Spiel ist erfunden; für die Suche gelten nur die
 > Koordinaten.
 >
@@ -67,15 +68,16 @@ first. The LOG would like that settled. By you.
 
 ## Long description — English
 
-> **The posted coordinates are not the cache.** They are a field. A nice field,
-> but a field.
+> **The cache is not at the posted coordinates.** That is a field. A nice
+> field, but a field.
 >
 > Once a year the LOG of Sector 7C reconciles the logbooks. This year it finds
 > exactly one deviation: the first entry that **R-3MI** (tall, green eye,
 > speaks German) and **V-TGM** (a sphere, red eye, speaks English) ever made
-> together. Each log says the other unit found the cache first. For two units
-> fighting over a first find, the LOG has a procedure. For two units giving it
-> to each other, it has none.
+> together. Back then the two were sent to find a survey point, and all the
+> plan said about it was "on the grounds". Each log says the other unit found
+> it. For two units fighting over a find, the LOG has a procedure. For two
+> units giving it to each other, it has none.
 >
 > Until that is settled, the two have to keep three metres apart. And since
 > units are biased and plants do not count, you are promoted to examiner.
@@ -95,7 +97,7 @@ first. The LOG would like that settled. By you.
 > **▶ Play here: LINK**
 >
 > At the end you get the coordinates, the cross-sum of all ten digits as a
-> self-check, a copy button and map links. The container is within the usual
+> self-check, a copy button and map links. The cache is within the usual
 > distance of the posted coordinates. The site plan in the game is made up;
 > for the search, only the coordinates count.
 >
@@ -109,14 +111,16 @@ first. The LOG would like that settled. By you.
 ## HTML für den Listing-Editor / HTML for the listing editor
 
 ```html
-<p><strong>Die Listing-Koordinaten sind nicht die Dose.</strong> Sie sind eine
-Wiese. Eine sch&ouml;ne Wiese, aber eine Wiese.</p>
+<p><strong>Der Cache liegt nicht an den Listing-Koordinaten.</strong> Dort ist
+eine Wiese. Eine sch&ouml;ne Wiese, aber eine Wiese.</p>
 
 <p>Einmal im Jahr gleicht das LOG von Sektor 7C die Logb&uuml;cher ab. Dieses
 Jahr findet es genau eine Abweichung: den ersten gemeinsamen Eintrag von
 <strong>R-3MI</strong> (gro&szlig;, gr&uuml;nes Auge, spricht Deutsch) und
-<strong>V-TGM</strong> (eine Kugel, rotes Auge, spricht Englisch). In beiden
-Logs steht, die jeweils andere Einheit habe die Dose zuerst gefunden.</p>
+<strong>V-TGM</strong> (eine Kugel, rotes Auge, spricht Englisch). Die beiden
+sollten damals einen Messpunkt finden, von dem im Plan nur stand: &bdquo;auf dem
+Gel&auml;nde&ldquo;. In beiden Logs steht, gefunden habe ihn die jeweils andere
+Einheit.</p>
 
 <p>Bis das gekl&auml;rt ist, m&uuml;ssen die beiden drei Meter Abstand halten.
 Und weil Einheiten befangen sind und Pflanzen nicht z&auml;hlen, wirst du zur
@@ -136,9 +140,10 @@ ist erfunden; f&uuml;r die Suche gelten nur die Koordinaten.</p>
 
 <hr>
 
-<p><strong>The posted coordinates are not the cache.</strong> In Sector 7C of
-the Calibration Facility, two units each claim that the other one found a cache
-first. Until that is settled they have to keep three metres apart, and you are
+<p><strong>The cache is not at the posted coordinates.</strong> In Sector 7C of
+the Calibration Facility, two units each claim that the other one found the
+survey point first. Until that is settled they have to keep three metres
+apart, and you are
 promoted to examiner (temporarily, unpaid). Three measurements, three puzzles
 with practice rounds and help, and at the end the LOG releases the final
 coordinates. About 20&ndash;30 minutes, in German and English, on phone or
@@ -163,6 +168,10 @@ responsibly and do not feed the Muggles.</small></p>
   holds two names, each in the other one's handwriting, and tells the player
   that a line is waiting for them. If you like, put that page into the real
   container: "R-3MI + V-TGM" on line 1, and leave the rest to the finders.
+- **"Survey point 7C-0001".** That is what the story calls the place the
+  coordinates lead to, and the logbook page in the game is headed with that
+  number. Writing it on the real logbook's cover ties the two together. The
+  story never says what the survey point looks like or where exactly it is.
 - **Additional waypoints.** Set the parking / trailhead waypoints as usual. The
   game only produces the final.
 - **Attributes.** Worth setting: *Available 24/7*, *Needs maintenance

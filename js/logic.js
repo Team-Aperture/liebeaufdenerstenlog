@@ -501,6 +501,25 @@
     return out;
   }
 
+  /**
+   * Which remark fits what the player has written on line 2 of the logbook:
+   * their own name (plain), or something that is not theirs to write. Null
+   * for an empty line.
+   */
+  function line2Kind(name) {
+    const k = String(name || "").toUpperCase().replace(/[^A-Z0-9ÄÖÜ]/g, "");
+    if (!k) return null;
+    if (k === "R3MI") return "r3mi";
+    if (k === "VTGM") return "vtgm";
+    if (/^(DAS|THE)?LOG(7C)?$/.test(k)) return "log";
+    if (/^(DIE|THE)?(TOPF|ZIMMER)?PFLANZE$/.test(k) || /^(THE)?(POTTED)?PLANT$/.test(k)) return "plant";
+    if (/^(DIE|THE)?(PRÜF|PRUEF|TEST)PERSON$/.test(k) || /^(THE)?(EXAMINER|TESTSUBJECT)$/.test(k)) return "role";
+    return "plain";
+  }
+
+  /** Have the LOG note something that did not happen inside the story (once). */
+  function record(st, key) { note(st, key); }
+
   /** The red button's counter as the LOG reads it out: all presses, and the examiner's own.
    *  Unit R-3MI had pressed it 1,206 times before the examiner arrived. */
   function redCount(st) {
@@ -513,6 +532,7 @@
     freshStory: freshStory, current: current, advance: advance, choose: choose, tap: tap, hot: hot,
     stage: stage, lightStage: lightStage, goal: goal, chapter: chapter, targetOf: targetOf, passes: passes,
     board: board, boardAct: boardAct, boardGreet: boardGreet, boardHelp: boardHelp, boardNext: boardNext, boardClose: boardClose,
-    repair: repair, redCount: redCount, stageKey: stageKey, lineKey: lineKey
+    repair: repair, redCount: redCount, stageKey: stageKey, lineKey: lineKey,
+    line2Kind: line2Kind, record: record
   };
 })(typeof window !== "undefined" ? window : globalThis);

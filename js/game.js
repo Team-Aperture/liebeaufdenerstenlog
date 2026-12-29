@@ -44,6 +44,7 @@
   const loaded = PROGRESS.load(store.get(K.v5), store.get(K.v4), store.get(K.v3), navLang);
   let save = loaded.save;
   if (loaded.backupCorrupt) store.set(K.corrupt, loaded.backupCorrupt);
+  save.line2 = BOARDS.cleanName(save.line2);          /* only what the page can show */
 
   function persist() {
     PROGRESS.sync(save);
@@ -244,7 +245,7 @@
     placeHot();
     layoutCard();
     if (st().open) layoutBoard();
-    if (modal === "reward") renderReward();
+    if (modal === "reward") fitRewardPage();       /* not rebuilt: the keyboard coming up is a resize, too */
   }
 
   /* ------------------------------------------------------------------
@@ -401,7 +402,7 @@
   function fill(text) {
     const r = LOGIC.redCount(st());
     const n = (v) => (save.lang === "de" ? String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ","));
-    return text.replace("{n}", n(r.n)).replace("{m}", n(r.m));
+    return text.replace("{n}", n(r.n)).replace("{m}", n(r.m)).replace("{name}", () => save.line2 || "");
   }
 
   /** { main, sub, mainLang, subLang, plain }: the two units keep their own language. */
@@ -868,6 +869,8 @@
   function openReward(from) {
     if (!PROGRESS.canReveal(save)) return;
     rewardFrom = from;
+    line2Said = null;
+    line2Anim = null;
     if (screen !== "game") enterGame(true);
     modal = "reward";
     sfx("card");
@@ -897,18 +900,53 @@
     boxR.appendChild(head);
 
     const body = el("div", "reward-body");
+    const left = el("div", "reward-left");
     const pic = el("canvas", "reward-page");
+    pic.id = "rewardPage";
     pic.setAttribute("role", "img");
-    pic.setAttribute("aria-label", u.cardPageAlt);
-    const pb = BOARDS.page(true, true);
-    BOARDS.toCanvas(pic, pb);
-    pic.dataset.w = pb.w; pic.dataset.h = pb.h;
-    body.appendChild(pic);
+    left.appendChild(pic);
+
+    /* line 2 is free: the player may sign it, in pencil */
+    const form = el("form", "line2");
+    form.id = "line2Form";
+    form.noValidate = true;
+    const lab = el("label", "line2-label", u.line2Label);
+    lab.htmlFor = "line2Input";
+    const inp = el("input", "line2-input");
+    inp.id = "line2Input";
+    inp.type = "text";
+    inp.maxLength = BOARDS.NAME_MAX;
+    inp.autocomplete = "off";
+    inp.spellcheck = false;
+    inp.setAttribute("autocapitalize", "characters");
+    inp.setAttribute("autocorrect", "off");
+    inp.setAttribute("enterkeyhint", "done");
+    inp.placeholder = u.line2Placeholder;
+    inp.value = save.line2 || "";
+    const sign = el("button", "btn small primary", u.line2Write);
+    sign.type = "submit";
+    sign.id = "line2Write";
+    form.append(lab, inp, sign);
+    form.addEventListener("submit", (e) => { e.preventDefault(); signLine2(inp.value); });
+    left.appendChild(form);
+    const hint = el("p", "line2-hint", u.line2Hint);
+    hint.id = "line2Hint";
+    inp.setAttribute("aria-describedby", "line2Hint");
+    left.appendChild(hint);
+    const said = el("div", "remarks");
+    said.id = "line2Said";
+    said.setAttribute("aria-live", "polite");
+    left.appendChild(said);
+    body.appendChild(left);
 
     const col = el("div", "reward-col");
     col.appendChild(el("p", "reward-lead", s.finished || save.everFinished ? u.rewardLead : u.legacyLead));
     col.appendChild(el("p", "coords-label", u.coordsLabel));
-    const c = el("p", "coords", coords.pretty);
+    /* the two halves are kept whole: on a narrow screen the line breaks between north and east */
+    const c = el("p", "coords");
+    const halves = /^(\S.*?) ([EW] .*)$/.exec(coords.pretty);
+    if (halves) c.append(el("span", "coords-half", halves[1]), " ", el("span", "coords-half", halves[2]));
+    else c.textContent = coords.pretty;
     c.id = "coordsText";
     c.tabIndex = 0;
     col.appendChild(c);
@@ -968,8 +1006,74 @@
     boxR.appendChild(nav);
     boxR.appendChild(el("p", "menu-note", u.disclaimer));
 
-    const avail = Math.min(boxR.clientWidth || 320, 560) - 32;
-    fitCanvas(pic, pb.w, pb.h, avail, 260, 4);
+    drawLine2();
+    showLine2Said();
+    fitRewardPage();
+  }
+
+  /* ---------------- line 2 of the logbook: the player's own entry, in pencil ---------------- */
+  let line2Anim = null;            // { n, t } while the pencil is still writing
+  let line2Said = null;            // which remark is on screen: a key of STORY.line2
+
+  function fitRewardPage() {
+    const pic = $("rewardPage"), boxR = $("reward");
+    if (!pic || !pic.width) return;
+    const wide = document.body.classList.contains("wide");
+    const room = (boxR.clientWidth || 320) - 32;
+    fitCanvas(pic, pic.width, pic.height, wide ? Math.min(room * 0.54, 440) : Math.min(room, 560), 280, 4);
+    /* beside the coordinates, the column is as wide as the page; the field and the remarks line up with it */
+    pic.parentNode.style.width = wide ? pic.style.width : "";
+  }
+
+  function drawLine2() {
+    const pic = $("rewardPage");
+    if (!pic) return;
+    const u = ui(), name = save.line2 || "";
+    const blink = reduced() || Math.floor(clock * 2) % 2 === 0;
+    BOARDS.toCanvas(pic, BOARDS.page(true, blink, name, line2Anim ? line2Anim.n : null));
+    pic.setAttribute("aria-label", u.cardPageAlt.replace(/\s*(Zeile 2 ist leer|Line 2 is empty)\.$/, "") + " " + (name ? u.line2Has(name) : u.line2Free));
+  }
+
+  function showLine2Said() {
+    const box = $("line2Said");
+    if (!box) return;
+    const lines = line2Said && STORY.line2[line2Said];
+    box.replaceChildren.apply(box, (lines || []).map(remarkRow));
+  }
+
+  /** Write `raw` on line 2. A new entry replaces the old one; an empty one leaves the line free again. */
+  function signLine2(raw) {
+    const name = BOARDS.cleanName(raw);
+    const inp = $("line2Input");
+    if (inp) inp.value = name;
+    if (!name && !save.line2) { if (inp) inp.focus({ preventScroll: true }); return; }
+    save.line2 = name;
+    line2Said = LOGIC.line2Kind(name);
+    line2Anim = name && !reduced() ? { n: 0, t: 0 } : null;
+    if (name && st().finished) LOGIC.record(st(), "line2");
+    if (name) sfx("paper");
+    persist();
+    drawLine2();
+    showLine2Said();
+    /* on a phone the keyboard goes away, so the pencil can be watched */
+    const touch = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    if (name && inp && touch) inp.blur();
+    const pic = $("rewardPage");
+    if (pic && pic.scrollIntoView) pic.scrollIntoView({ block: "nearest" });
+  }
+
+  /** The pencil writes one letter after the other; the cursor on an empty line blinks. */
+  function tickLine2(dt) {
+    if (modal !== "reward") return;
+    if (line2Anim) {
+      line2Anim.t += dt;
+      const n = Math.min((save.line2 || "").length, Math.floor(line2Anim.t / 0.085));
+      if (n !== line2Anim.n) { line2Anim.n = n; sfx("pencil"); drawLine2(); }
+      if (n >= (save.line2 || "").length) { line2Anim = null; drawLine2(); }
+    } else if (!save.line2 && !reduced()) {
+      const on = Math.floor(clock * 2) % 2;
+      if (on !== tickLine2.last) { tickLine2.last = on; drawLine2(); }
+    }
   }
 
   function copy(text, btn) {
@@ -1213,6 +1317,7 @@
     if (screen === "title") { titleClock += dt; renderTitle(); }
     else if (stage) {
       tickTypewriter(dt);
+      tickLine2(dt);
       slow += dt;
       if (slow > 0.33) {                       /* things that only blink */
         slow = 0;

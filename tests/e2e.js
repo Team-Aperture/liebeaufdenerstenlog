@@ -58,7 +58,7 @@ function ok(cond, msg) {
 }
 function section(t) { console.log("\n" + t); }
 
-const MASK = ".coords{color:transparent!important}.coords::after{content:'▒▒ ▒▒ ▒▒▒  ▒▒▒ ▒▒ ▒▒▒';color:#2c5a49;margin-left:-100%}" +
+const MASK = ".coords{color:transparent!important;position:relative}.coords::after{content:'▒▒ ▒▒ ▒▒▒  ▒▒▒ ▒▒ ▒▒▒';color:#2c5a49;position:absolute;left:12px;top:8px}" +
              ".reward-meta dd{color:transparent!important}";
 
 async function shot(page, name) {
@@ -583,6 +583,156 @@ async function main() {
     await ctx.close();
   }
 
+  /* ---------------- line 2 of the logbook ---------------- */
+  section("Line 2 of the logbook · desktop with keyboard, then a small phone by touch");
+  {
+    const END = { v: 5, lang: "de", started: true, story: { beat: 15, dist: 0, crt: "frei", tea: true, neon: true, finished: true, choices: { knopf: "rot", hallo: "zusammen", sign: "trau" } } };
+    const seed = async (page, save) => {
+      await page.goto(base + "/index.html");
+      await page.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem(k + "v5", JSON.stringify(s)); }, [KEY, save]);
+      await page.reload(); await page.waitForSelector(".title.ready");
+    };
+    const line2 = (page) => page.evaluate((KEYP) => {
+      const $ = (id) => document.getElementById(id);
+      const pic = $("rewardPage"), save = JSON.parse(localStorage.getItem(KEYP + "v5"));
+      return {
+        label: pic ? pic.getAttribute("aria-label") : "", role: pic ? pic.getAttribute("role") : "",
+        value: $("line2Input") ? $("line2Input").value : null,
+        named: !!document.querySelector('label[for="line2Input"]') && document.querySelector('label[for="line2Input"]').textContent.trim().length > 3,
+        hint: $("line2Hint") ? $("line2Hint").textContent : "",
+        said: Array.from(document.querySelectorAll("#line2Said .remark")).map((r) => ({ who: r.querySelector(".remark-name").textContent, text: r.querySelector(".remark-text").textContent })),
+        markup: document.querySelectorAll("#line2Said .remark-text *, #line2Said b, #line2Said img").length,
+        saved: save.line2, rec: save.story.rec || [],
+        pic: pic ? pic.toDataURL() : "",
+        wide: document.documentElement.scrollWidth > window.innerWidth + 1
+      };
+    }, KEY);
+
+    /* --- desktop, motion on: the pencil really writes --- */
+    let ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "de-DE" });
+    let page = await ctx.newPage();
+    allErrors.push(...watch(page, "LINE2"));
+    await seed(page, END);
+    await page.click("#btnCoords"); await wait(page, 350);
+    let s = await line2(page);
+    ok(s.role === "img" && /Zeile 2 ist frei\.$/.test(s.label) && !/Zeile 2 ist leer/.test(s.label), "the page is described, and says line 2 is free");
+    ok(s.value === "" && s.named && /Bleistift/.test(s.hint) && /nur in diesem Browser/.test(s.hint), "there is a labelled field for line 2, and it says where the entry stays");
+    ok(s.said.length === 0 && s.saved === "", "nothing is written and nobody comments yet");
+    const lay = () => page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect(), $ = (id) => document.getElementById(id);
+      const h = Array.from(document.querySelectorAll("#coordsText .coords-half")).map(r), box = r($("coordsText")), pic = r($("rewardPage")), left = r(document.querySelector(".reward-left")), col = r(document.querySelector(".reward-col"));
+      return { halves: h.length, whole: h.every((x) => x.height < box.height && x.left >= box.left - 0.5 && x.right <= box.right + 0.5), oneLineEach: h.every((x) => x.height <= 1.6 * parseFloat(getComputedStyle($("coordsText")).fontSize)),
+               pageInColumn: pic.left >= left.left - 0.5 && pic.right <= left.right + 0.5, gap: col.left - pic.right, side: Math.abs(col.top - left.top) < 40 };
+    });
+    let L = await lay();
+    ok(L.halves === 2 && L.whole && L.oneLineEach, "the coordinates break between north and east at most, never inside a number");
+    ok(L.side && L.pageInColumn && L.gap >= 16, "desktop: the page keeps to its own column beside the coordinates (gap " + Math.round(L.gap) + "px)");
+    const blinkA = s.pic; await wait(page, 600);
+    ok((await line2(page)).pic !== blinkA, "the free line has a blinking cursor");
+    await page.focus("#line2Input");
+    await page.keyboard.type("Waldläufer 77");
+    await page.keyboard.press("Enter"); await wait(page, 130);
+    const early = await line2(page);
+    await wait(page, 2200);
+    s = await line2(page);
+    ok(s.value === "WALDLÄUFER 77" && s.saved === "WALDLÄUFER 77", "Enter writes it: in capitals, saved in this browser");
+    ok(early.pic !== s.pic, "the pencil writes letter by letter");
+    const still = s.pic; await wait(page, 700);
+    ok((await line2(page)).pic === still, "and then the page is still");
+    ok(/WALDLÄUFER 77\.$/.test(s.label) && /Bleistift/.test(s.label), "the description of the page names the entry");
+    ok(s.said.length === 3 && s.said[0].who === "LOG 7C" && /»WALDLÄUFER 77«/.test(s.said[0].text) && /PROBE/.test(s.said[0].text), "the LOG reads the entry back and calls it a rehearsal");
+    ok(s.said[1].who === "R-3MI" && s.said[2].who === "V-TGM", "and both units have something to say");
+    ok(s.rec.indexOf("line2") >= 0, "the record notes it");
+    ok(await coordsMatch(page), "the coordinates are untouched by all this");
+    await shot(page, "l01-line2-desktop");
+    /* a name that is not the examiner's own */
+    await page.fill("#line2Input", "v-tgm"); await page.click("#line2Write"); await wait(page, 1300);
+    s = await line2(page);
+    ok(s.saved === "V-TGM" && s.said.length === 3 && /STEHT BEREITS IN ZEILE 1/.test(s.said[0].text) && s.said[1].who === "V-TGM", "writing V-TGM gets an answer from V-TGM");
+    await page.fill("#line2Input", "Prüfperson"); await page.keyboard.press("Enter"); await wait(page, 1500);
+    s = await line2(page);
+    ok(s.saved === "PRÜFPERSON" && /»PRÜFPERSON« IST EINE FUNKTION, KEIN NAME/.test(s.said[0].text), "a function is not a name");
+    /* markup stays text */
+    await page.fill("#line2Input", "<b>x</b>"); await page.keyboard.press("Enter"); await wait(page, 1200);
+    s = await line2(page);
+    ok(s.saved === "<B>X</B>" && s.markup === 0 && /»<B>X<\/B>«/.test(s.said[0].text), "what is typed is shown as text, never as markup");
+    /* what cannot be written is not written */
+    await page.fill("#line2Input", "☃☃ 🙂"); await page.keyboard.press("Enter"); await wait(page, 300);
+    s = await line2(page);
+    ok(s.saved === "" && s.value === "" && s.said.length === 0 && /Zeile 2 ist frei\.$/.test(s.label), "an entry of nothing leaves the line free, without comment");
+    await page.keyboard.press("Enter"); await wait(page, 200);
+    ok((await line2(page)).saved === "" && (await probe(page)).kind === "reward", "Enter on an empty field does nothing");
+    /* it survives a reload, closing, another language and playing again */
+    await page.fill("#line2Input", "Waldfee"); await page.keyboard.press("Enter"); await wait(page, 1300);
+    const written = (await line2(page)).pic;
+    await page.reload(); await page.waitForSelector(".title.ready");
+    await page.click("#btnCoords"); await wait(page, 350);
+    s = await line2(page);
+    ok(s.value === "WALDFEE" && s.pic === written && s.said.length === 0, "after a reload the entry is on the page again, already written, and nobody repeats themselves");
+    await page.click("#rewardBack"); await wait(page, 200);
+    await page.click("#btnTitleLang"); await wait(page, 150);
+    await page.click("#btnCoords"); await wait(page, 350);
+    s = await line2(page);
+    ok(s.value === "WALDFEE" && /Line 2 says, in pencil: WALDFEE\.$/.test(s.label) && /only in this browser/.test(s.hint), "in English the same entry, described in English");
+    await page.fill("#line2Input", "R-3MI"); await page.keyboard.press("Enter"); await wait(page, 1200);
+    s = await line2(page);
+    ok(s.said[0].who === "LOG 7C" && /ALREADY ON LINE 1/.test(s.said[0].text) && s.said[1].who === "R-3MI" && s.said[2].who === "V-TGM", "English: writing R-3MI gets an answer from R-3MI first");
+    ok(await page.evaluate(() => { const r = document.querySelectorAll("#line2Said .remark")[1]; const sub = r.querySelector(".remark-sub"); return !!sub && sub.lang === "en" && r.querySelector(".remark-text").lang === "de"; }), "R-3MI answers in German with an English subtitle, as everywhere");
+    await page.click("#rewardReplay"); await wait(page, 400);
+    ok((await probe(page)).beat === 0 && await page.evaluate((k) => JSON.parse(localStorage.getItem(k + "v5")).line2, KEY) === "R-3MI", "playing again keeps what is on line 2");
+    await ctx.close();
+
+    /* --- a small phone, by touch, reduced motion --- */
+    ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, locale: "de-DE", reducedMotion: "reduce" });
+    page = await ctx.newPage();
+    allErrors.push(...watch(page, "LINE2-PHONE"));
+    await seed(page, END);
+    await page.tap("#btnCoords"); await wait(page, 350);
+    s = await line2(page);
+    ok(!s.wide, "phone: nothing sticks out sideways");
+    const LP = await page.evaluate(() => {
+      const r = (e) => e.getBoundingClientRect(), box = r(document.getElementById("coordsText")), h = Array.from(document.querySelectorAll("#coordsText .coords-half")).map(r);
+      return { n: h.length, inside: h.every((x) => x.left >= box.left - 0.5 && x.right <= box.right + 0.5), lines: h.length === 2 ? (Math.abs(h[0].top - h[1].top) < 2 ? 1 : 2) : 0, lineH: h.every((x) => x.height <= 1.6 * parseFloat(getComputedStyle(document.getElementById("coordsText")).fontSize)) };
+    });
+    ok(LP.n === 2 && LP.inside && LP.lineH, "phone: north and east each stay whole on their own line (" + LP.lines + " lines)");
+    const box = await page.evaluate(() => { const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { l: b.left, r: b.right, h: b.height, t: b.top }; };
+      return { inp: r("line2Input"), btn: r("line2Write"), pic: r("rewardPage"), font: parseFloat(getComputedStyle(document.getElementById("line2Input")).fontSize), vw: innerWidth }; });
+    ok(box.inp.l >= 0 && box.btn.r <= box.vw + 0.5 && box.inp.r <= box.btn.l + 0.5, "phone: the field and its button share one row inside the screen");
+    ok(box.inp.h >= 40 && box.btn.h >= 40 && box.font >= 16, "phone: both are big enough for a thumb, and the field does not make the page zoom (" + box.font + "px)");
+    ok(box.inp.r - box.inp.l >= 150, "phone: the field is wide enough to read a name (" + Math.round(box.inp.r - box.inp.l) + "px)");
+    await page.tap("#line2Input");
+    await page.keyboard.type("Dosenfischer");
+    const before = (await line2(page)).pic;
+    await page.tap("#line2Write"); await wait(page, 250);
+    s = await line2(page);
+    ok(s.saved === "DOSENFISCHER" && s.said.length === 3 && s.pic !== before, "phone: tapping the button writes it at once (reduced motion: no animation)");
+    const settled = s.pic; await wait(page, 500);
+    ok((await line2(page)).pic === settled, "phone: nothing moves afterwards");
+    ok(await page.evaluate(() => document.activeElement.id !== "line2Input"), "phone: the keyboard goes away so the page can be seen");
+    ok(await page.evaluate(() => { const b = document.getElementById("rewardPage").getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; }), "phone: the page with the entry is in view");
+    ok(!(await line2(page)).wide, "phone: still nothing sticks out sideways");
+    await shot(page, "l02-line2-phone");
+    await page.tap("#rewardClose"); await wait(page, 250);
+    ok((await probe(page)).kind === "room", "phone: closing leads back to the room");
+    await ctx.close();
+
+    /* --- an earned final from an old version: the line can be signed there, too --- */
+    ctx = await browser.newContext({ viewport: { width: 900, height: 700 }, locale: "de-DE", reducedMotion: "reduce" });
+    page = await ctx.newPage();
+    allErrors.push(...watch(page, "LINE2-OLD"));
+    await page.goto(base + "/index.html");
+    await page.evaluate((k) => { localStorage.clear(); localStorage.setItem(k + "v3", JSON.stringify({ started: true, ranks: { petra: "gold", nando: "gold", mysti: "gold" } })); }, KEY);
+    await page.reload(); await page.waitForSelector(".title.ready");
+    if (await page.locator("#btnCoords").isVisible()) {
+      await page.click("#btnCoords"); await wait(page, 300);
+      await page.fill("#line2Input", "Altlast"); await page.keyboard.press("Enter"); await wait(page, 250);
+      s = await line2(page);
+      ok(s.saved === "ALTLAST" && s.said.length === 3 && s.rec.indexOf("line2") < 0, "with a final from an old version the line can be signed; the record of a story not yet played stays empty");
+      ok(await coordsMatch(page), "and the coordinates are the decoder's");
+    } else ok(false, "an old gold save offers the target data");
+    await ctx.close();
+  }
+
   /* ---------------- old saves ---------------- */
   section("Old saves");
   {
@@ -765,6 +915,79 @@ async function main() {
       ok(loads <= 2, "it does not keep reloading (" + loads + ")");
       await ctx.close();
       srv2.close();
+    }
+  }
+
+  /* ---------------- the first release of this story, then this one ---------------- */
+  section("Coming back with the first release of this story stored, in the middle of a game");
+  {
+    /* What was published first (service worker v11: the find was still a tin, line 2 could not be written on).
+     * A player who is part-way through, or done, gets this release on top of it. */
+    const REV = "e5a9784";
+    let have = true;
+    try { cp.execFileSync("git", ["-C", ROOT, "cat-file", "-e", REV + "^{commit}"], { stdio: "ignore" }); } catch (_) { have = false; }
+    if (!have) console.log("  (skipped: the release " + REV + " is not in this clone)");
+    else {
+      let mode = "old";
+      const srv3 = http.createServer((req, res) => {
+        let u = decodeURIComponent(req.url.split("?")[0]);
+        if (u.endsWith("/")) u += "index.html";
+        const rel = u.replace(/^\/+/, "");
+        let body = null;
+        if (mode === "old") { try { body = cp.execFileSync("git", ["-C", ROOT, "show", REV + ":" + rel], { stdio: ["ignore", "pipe", "ignore"] }); } catch (_) { body = null; } }
+        else { const f = path.join(ROOT, path.normalize(rel)); if (f.indexOf(ROOT) === 0 && fs.existsSync(f) && fs.statSync(f).isFile()) body = fs.readFileSync(f); }
+        if (body == null) { res.writeHead(404); res.end(); return; }
+        const send = () => { res.writeHead(200, { "content-type": TYPES[path.extname(rel)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(body); };
+        if (mode === "new" && rel === "sw.js") setTimeout(send, 1200); else send();
+      });
+      await new Promise((r) => srv3.listen(0, "127.0.0.1", r));
+      const base3 = "http://127.0.0.1:" + srv3.address().port;
+      const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, locale: "de-DE", reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      const errs = watch(page, "UPGRADE-11");
+      let loads = 0;
+      page.on("framenavigated", (f) => { if (f === page.mainFrame()) loads++; });
+      const stored = () => page.evaluate(() => caches.keys()).catch(() => []);
+
+      await page.goto(base3 + "/index.html");
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await wait(page, 1200);
+      const before = await stored();
+      ok(before.length === 1 && /-v11$/.test(before[0]) && await page.evaluate(() => !!navigator.serviceWorker.controller && typeof STORY === "object" && !STORY.line2), "the first release is installed and in charge (" + before.join() + ")");
+      await page.reload(); await page.waitForSelector(".title.ready");
+      await page.click("#btnStart"); await wait(page, 300);
+      for (let i = 0; i < 9; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      await page.keyboard.press("1"); await wait(page, 150);                     /* green */
+      for (let i = 0; i < 4; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      const mid = await probe(page);
+      ok(mid.kind === "line" && mid.beat >= 1, "a game is under way in it (" + mid.speaker + ")");
+
+      /* this release is published; the player comes back and carries on, and the update arrives a moment later */
+      mode = "new"; errs.length = 0; loads = 0;
+      await page.reload();
+      await page.waitForSelector(".title.ready");
+      await page.click("#btnContinue"); await wait(page, 200);
+      ok((await probe(page)).text === mid.text, "the player carries on with the game while the update is still on its way");
+      for (let i = 0; i < 60; i++) {
+        const k = await stored();
+        if (loads >= 2 && k.length === 1 && k[0] !== before[0] && await page.evaluate(() => typeof STORY === "object" && !!STORY.line2).catch(() => false)) break;
+        await wait(page, 250);
+      }
+      const after = await stored();
+      ok(after.length === 1 && after[0] !== before[0], "the stored copy has been replaced (" + after.join() + ")");
+      ok(loads === 2, "the page loaded itself again exactly once (" + loads + ")");
+      ok(await page.evaluate(() => typeof STORY === "object" && !!STORY.line2 && typeof BOARDS.cleanName === "function"), "and now runs this release");
+      const back = await probe(page);
+      ok(back.kind === "line" && back.beat === mid.beat && back.speaker === mid.speaker, "the player is back in the game at the same place, not on the title screen (" + back.speaker + ")");
+      ok(back.choices && back.choices.knopf === "gruen", "with the choices made before");
+      ok(errs.length === 0, "no errors on the way (" + errs.slice(0, 2).join(" | ") + ")");
+      /* the story they continue is the new one (they are a line or two into the scene that tells it) */
+      let seen = "";
+      for (let i = 0; i < 6; i++) { const q = await probe(page); if (q.kind !== "line") break; seen += " " + q.text; await page.keyboard.press("Enter"); await wait(page, 60); }
+      ok(/Messpunkt/i.test(seen) && !/ERSTFUND|\bDose\b/i.test(seen), "the matter they hear about is the survey point");
+      ok(await page.evaluate((k) => JSON.parse(localStorage.getItem(k + "v5")).line2 === "", KEY), "the save from the first release has gained an empty line 2");
+      await ctx.close();
+      srv3.close();
     }
   }
 

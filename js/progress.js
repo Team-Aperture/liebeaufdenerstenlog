@@ -3,7 +3,9 @@
  *
  * SAVE (localStorage "liebe-auf-den-ersten-log/v5")
  *   { v: 5, lang, sound, motion, started, story: <logic.js position>,
- *     everFinished, legacy, notices, importedOld, runs }
+ *     everFinished, legacy, notices, importedOld, runs, line2 }
+ *   `line2` is what the player has pencilled into line 2 of the logbook
+ *   on the target-data screen. It never leaves this browser.
  *
  * OLDER DATA IS NEVER DELETED
  *   "…/v4"        the archive story of the previous version
@@ -52,7 +54,8 @@
       legacy: null,              // { finalAccess: true, from: "v3" | "v4" }
       notices: {},
       importedOld: false,
-      runs: 0
+      runs: 0,
+      line2: ""                  // the player's own entry on the logbook page
     };
   }
 
@@ -71,6 +74,7 @@
     s.started = !!s.started;
     s.everFinished = !!s.everFinished;
     s.runs = Math.max(0, s.runs | 0);
+    s.line2 = typeof s.line2 === "string" ? s.line2.replace(/[\u0000-\u001f]/g, "").slice(0, 20) : "";
     if (!isObj(s.notices)) s.notices = {};
     if (!(isObj(s.legacy) && s.legacy.finalAccess === true)) s.legacy = null;
     let reset = false;
