@@ -13,7 +13,7 @@
  * ===================================================================== */
 "use strict";
 
-const CACHE = "liebe-auf-den-ersten-log-v12";
+const CACHE = "liebe-auf-den-ersten-log-v13";
 
 /* index.html asks for its files with "?v=5" at the end, so that browsers
  * holding an earlier release fetched the new ones. Here the marker is

@@ -864,7 +864,7 @@ async function main() {
       const page = await ctx.newPage();
       const errs = watch(page, "UPGRADE");
       let loads = 0;
-      page.on("framenavigated", (f) => { if (f === page.mainFrame()) loads++; });
+      page.on("domcontentloaded", () => { loads++; });          /* real loads only: writing to the history entry is not one */
       const stored = () => page.evaluate(() => caches.keys()).catch(() => []);
       const settle = async (want) => {                    /* wait until the page has loaded itself again and only one copy is stored */
         for (let i = 0; i < 60; i++) {
@@ -946,7 +946,7 @@ async function main() {
       const page = await ctx.newPage();
       const errs = watch(page, "UPGRADE-11");
       let loads = 0;
-      page.on("framenavigated", (f) => { if (f === page.mainFrame()) loads++; });
+      page.on("domcontentloaded", () => { loads++; });          /* real loads only: writing to the history entry is not one */
       const stored = () => page.evaluate(() => caches.keys()).catch(() => []);
 
       await page.goto(base3 + "/index.html");
@@ -989,6 +989,139 @@ async function main() {
       await ctx.close();
       srv3.close();
     }
+  }
+
+  /* ---------------- an update where nothing can be stored ---------------- */
+  section("An update arrives in the middle of a game, in a browser that cannot store it");
+  {
+    /* When a newer release takes over, the page loads itself again once. The game in progress has to
+     * survive that also where the save could not be written: an in-app browser without storage, or a
+     * full one. It is carried in the history entry. (No git needed: "next" is this release with other
+     * coordinates and the number in sw.js raised, as an owner's update would be.) */
+    let mode = "now";
+    const srv4 = http.createServer((req, res) => {
+      let u = decodeURIComponent(req.url.split("?")[0]);
+      if (u.endsWith("/")) u += "index.html";
+      const rel = u.replace(/^\/+/, "");
+      const f = path.join(ROOT, path.normalize(rel));
+      if (f.indexOf(ROOT) !== 0 || !fs.existsSync(f) || !fs.statSync(f).isFile()) { res.writeHead(404); res.end(); return; }
+      let body = fs.readFileSync(f);
+      if (mode === "next" && rel === "js/coords.js") body = Buffer.from(String(body).replace(/gcCode:\s*"[^"]*"/, 'gcCode: "GCTEST2"'));
+      if (mode === "next" && rel === "sw.js") body = Buffer.from(String(body).replace(/(liebe-auf-den-ersten-log-v)(\d+)/, (m, a, n) => a + (+n + 1)));
+      res.writeHead(200, { "content-type": TYPES[path.extname(rel)] || "application/octet-stream", "cache-control": "no-cache" }); res.end(body);
+    });
+    await new Promise((r) => srv4.listen(0, "127.0.0.1", r));
+    const base4 = "http://127.0.0.1:" + srv4.address().port;
+    /* what the page shows, read without touching any storage */
+    const dom = (page) => page.evaluate(() => {
+      const $ = (id) => document.getElementById(id);
+      return { title: !$("titleScreen").hidden, speaker: $("speaker").textContent, text: $("lineText").textContent, line: !!document.querySelector("#choices .next"),
+               keys: Array.from(document.querySelectorAll("#choices button[data-key]")).map((b) => b.dataset.key), gc: typeof GEO === "object" ? GEO.config.gcCode : "",
+               note: ($("menuNote") || {}).textContent || "" };
+    });
+    const controlled = async (page) => {                  /* the first visit installs the stored copy; the next load is under its control */
+      await page.goto(base4 + "/index.html");
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+      await wait(page, 800);
+      await page.reload(); await page.waitForSelector(".title.ready");
+      return page.evaluate(() => !!navigator.serviceWorker.controller);
+    };
+    const update = async (page, count) => {               /* the owner publishes; the browser notices while the page is open */
+      mode = "next";
+      await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update())).catch(() => {});
+      for (let i = 0; i < 60; i++) {
+        if (count.loads >= 1 && await page.evaluate(() => typeof GEO === "object" && GEO.config.gcCode === "GCTEST2" && !!document.querySelector("#choices button, #btnStart")).catch(() => false)) break;
+        await wait(page, 250);
+      }
+      await wait(page, 400);
+    };
+
+    /* --- nothing can be stored at all --- */
+    {
+      mode = "now";
+      const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, locale: "de-DE", reducedMotion: "reduce" });
+      await ctx.addInitScript(() => { ["localStorage", "sessionStorage"].forEach((n) => Object.defineProperty(window, n, { get() { throw new Error("blocked"); } })); });
+      const page = await ctx.newPage();
+      const errs = watch(page, "NOSTORE-UPDATE");
+      const count = { loads: 0 };
+      ok(await controlled(page), "no storage: the stored copy of the game is in charge all the same");
+      await page.click("#btnStart"); await wait(page, 300);
+      for (let i = 0; i < 8; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      if ((await dom(page)).keys.length) { await page.keyboard.press("2"); await wait(page, 200); }           /* red */
+      for (let i = 0; i < 6; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      const before = await dom(page);
+      ok(before.line && !before.title && before.text.length > 10, "no storage: a game is under way, kept in memory only (" + before.speaker + ")");
+      page.on("domcontentloaded", () => { count.loads++; });
+      await update(page, count);
+      const after = await dom(page);
+      ok(count.loads === 1 && after.gc === "GCTEST2", "no storage: the update arrives and the page loads itself again once (" + count.loads + ")");
+      ok(!after.title && after.line && after.text === before.text && after.speaker === before.speaker, "no storage: the player is still on the same line, not back on the title screen" + (after.title ? " [title screen]" : ""));
+      await page.keyboard.press("Enter"); await wait(page, 120);
+      const on = await dom(page);
+      ok(!on.title && on.text !== after.text, "no storage: and the game goes on from there");
+      await page.keyboard.press("Escape"); await wait(page, 150);
+      ok(/speichert nichts/.test((await dom(page)).note), "no storage: the menu still says that this browser stores nothing");
+      ok(await page.evaluate(() => history.state === null), "no storage: what was carried over the reload is taken out of the history entry again");
+      ok(errs.length === 0, "no storage: no errors (" + errs.slice(0, 2).join(" | ") + ")");
+      await ctx.close();
+    }
+
+    /* --- the storage is full from some point on --- */
+    {
+      mode = "now";
+      const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, locale: "de-DE", reducedMotion: "reduce" });
+      await ctx.addInitScript(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.__full && this === window.localStorage) throw new DOMException("full", "QuotaExceededError"); return real.call(this, k, v); }; });
+      const page = await ctx.newPage();
+      const errs = watch(page, "FULL-UPDATE");
+      const count = { loads: 0 };
+      ok(await controlled(page), "full storage: the stored copy of the game is in charge");
+      await page.click("#btnStart"); await wait(page, 300);
+      for (let i = 0; i < 4; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      const written = await dom(page);
+      await page.evaluate(() => { window.__full = true; });
+      for (let i = 0; i < 3; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      const before = await dom(page);
+      const stale = await page.evaluate((k) => localStorage.getItem(k + "v5"), KEY);
+      ok(before.text !== written.text, "full storage: three more lines are played that could not be written");
+      page.on("domcontentloaded", () => { count.loads++; });
+      await update(page, count);
+      const after = await dom(page);
+      ok(count.loads === 1 && after.gc === "GCTEST2", "full storage: the update arrives and the page loads itself again once (" + count.loads + ")");
+      ok(!after.title && after.text === before.text, "full storage: the player is on the line they had reached, not on the last one that was written");
+      const fresh = await page.evaluate((k) => localStorage.getItem(k + "v5"), KEY);
+      const at = (raw) => { const st = JSON.parse(raw).story; return st.beat * 100 + (st.play ? st.play.i : 99); };
+      ok(fresh !== stale && at(fresh) > at(stale), "full storage: and that line is written down as soon as the storage takes it again (" + at(stale) + " → " + at(fresh) + ")");
+      await page.keyboard.press("Enter"); await wait(page, 150);
+      ok(!(await dom(page)).title, "full storage: the game goes on from there");
+      ok(errs.length === 0, "full storage: no errors (" + errs.slice(0, 2).join(" | ") + ")");
+      await ctx.close();
+    }
+
+    /* --- what is in the history entry is checked like any save --- */
+    {
+      mode = "now";
+      const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, locale: "de-DE", reducedMotion: "reduce" });
+      const page = await ctx.newPage();
+      const errs = watch(page, "CARRY-ODD");
+      await page.goto(base4 + "/index.html"); await page.waitForSelector(".title.ready");
+      await page.click("#btnStart"); await wait(page, 300);
+      for (let i = 0; i < 3; i++) { await page.keyboard.press("Enter"); await wait(page, 50); }
+      const good = await probe(page);
+      for (const odd of ['{"save":"{not json","resume":true}', '{"save":"{\\"v\\":4}","resume":true}', '{"save":42,"resume":true}', '"text"', '{"resume":true}']) {
+        await page.evaluate((o) => history.replaceState({ "liebe-auf-den-ersten-log/carry": JSON.parse(o) }, ""), odd);
+        await page.reload(); await page.waitForSelector(".title.ready");
+        const p = await probe(page);
+        ok(p.kind === "title" && p.beat === good.beat && p.rec === good.rec && await page.locator("#btnContinue").isVisible(), "something odd in the history entry (" + odd.slice(0, 22) + ") is ignored: the stored game is offered as usual");
+        ok(await page.evaluate(() => history.state === null), "and it is cleared away");
+      }
+      /* a finished game that is carried cannot be more finished than its records allow */
+      await page.evaluate(() => history.replaceState({ "liebe-auf-den-ersten-log/carry": { save: JSON.stringify({ v: 5, lang: "de", started: true, story: { beat: 15, finished: true } }), resume: true } }, ""));
+      await page.reload(); await wait(page, 600);
+      ok(await page.evaluate(() => typeof STORY === "object" && !!document.querySelector("#choices button, #btnStart")), "a made-up carried game is run through the same checks as a stored one, and the page works");
+      ok(errs.length === 0, "nothing odd throws (" + errs.slice(0, 2).join(" | ") + ")");
+      await ctx.close();
+    }
+    srv4.close();
   }
 
   /* ---------------- owner setup round trip ---------------- */
