@@ -660,6 +660,9 @@ window.AUDIO = (function () {
     [523, 659, 784, 1047].forEach((f, i) =>
       tone({ at: t + i * 0.07, dur: 0.3, freq: f, wave: "p25", gain: 0.07, bus: sfxBus, send: 0.4 }));
   };
+  /** A pencil on paper, one letter. */
+  S.pencil = () => hit({ at: at(), dur: 0.045, freq: 2400 + Math.random() * 500, sweep: 1500, gain: 0.035,
+                         filter: "bandpass", q: 1.4, bus: sfxBus });
   /** The neon tube catching. */
   S.neon = () => {
     const t = at();

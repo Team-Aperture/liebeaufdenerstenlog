@@ -8,10 +8,10 @@
 **A bilingual pixel-art puzzle that hands the solver a mystery cache's final coordinates.**
 
 Once a year the LOG of Sector 7C reconciles the logbooks. This year it finds
-one deviation: the first entry R-3MI and V-TGM ever made together. Each of
-their logs names *the other one* as first to find the cache. The LOG has a
-procedure for two units claiming the same find. It has none for two units
-giving it away.
+one deviation: the first entry R-3MI and V-TGM ever made together. They had
+been sent to find survey point 7C-0001, and each of their logs says *the other
+one* found it. The LOG has a procedure for two units claiming the same find.
+It has none for two units giving it away.
 
 So the two are kept three metres apart as witnesses, and you, the test
 subject, are promoted to examiner (temporarily, unpaid). The manual knows
@@ -101,8 +101,8 @@ it before you publish.
 
 ### 2. Bump the cache version
 
-In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v11"` to `-v12`,
-`-v13`, and so on. The service worker serves the game offline, so without a
+In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v12"` to `-v13`,
+`-v14`, and so on. The service worker serves the game offline, so without a
 bump a returning player would keep the old coordinates.
 
 With the bump, returning players get the new files by themselves: their
@@ -131,8 +131,14 @@ listing. `LISTING.md` has ready-to-paste listing text in German and English.
   places that fit (or that deliberately do not), rename them in
   `STORY.boards.weg.places` in `js/story.js`. The layout of the paths has to
   stay, the names do not.
-* **Nobody says where the cache was hidden.** R-3MI starts to, and stops:
-  it would not be a hiding place any more.
+* **Nobody says where to look.** R-3MI starts to describe where the survey
+  point was, and stops: whoever looks for it should get to find it themselves.
+* **Nobody in the story knows what a geocache is.** The game is set before
+  *Die Kalibrierungsanlage III*, where the "Dose" is H1-HATZZ's idea and new
+  to everybody else. So what R-3MI and V-TGM found is a survey point, and the
+  logbook lying there is regulations. Words like cache, Dose, FTF or petling
+  appear in the interface and in the listing, never in what the three say.
+  A test keeps it that way.
 
 ### How the reveal works
 
@@ -219,7 +225,7 @@ included.
 
 | Key | What it is |
 |-----|------------|
-| `liebe-auf-den-ersten-log/v5` | The current save: language, sound, motion, story position, the moves on the boards, what has been looked at, whether the final has been earned |
+| `liebe-auf-den-ersten-log/v5` | The current save: language, sound, motion, story position, the moves on the boards, what has been looked at, whether the final has been earned, and what the player pencilled into line 2 |
 | `liebe-auf-den-ersten-log/v4` | The save of the previous version (the archive story). **Read once, never changed or deleted.** |
 | `liebe-auf-den-ersten-log/v3` | The save of the version before that (the dating sim). **Read once, never changed or deleted.** |
 | `liebe-auf-den-ersten-log/findings` | The dating sim's collectibles. **Not used, never changed or deleted.** |
@@ -277,6 +283,17 @@ has to guess what was meant; the LOG is not a villain, it is thorough.
 feed the badge's neon banner, the title heading and the browser tab. The rest
 of the badge comes from `facility`, `motto`, `facilityTag` and `sectorTab`.
 
+**Line 2 of the logbook** is the player's. On the target-data screen, under
+the logbook page, there is a field: whatever is typed there is written onto
+line 2 in pencil, letter by letter, and the LOG and both units comment on it.
+It is a rehearsal for the real book and says so. The entry is kept in the
+save, in the player's own browser, and is sent nowhere. The remarks are in
+`STORY.line2` in `js/story.js`, one set of three lines per kind of entry;
+`LOGIC.line2Kind` decides which kind an entry is (the player's own name, one
+of the two names already on line 1, the LOG, the plant, or a job title).
+The page can show capitals, digits, ä ö ü and common punctuation, up to
+twenty characters; anything else is left out before it is written.
+
 **The look** is that of *Die Kalibrierungsanlage III*: the same 28 colours
 (plus four pinks that belong to Sector 7C), the same ordered dithering, the
 same way of lighting a room once and keeping the result. The art code is a
@@ -305,7 +322,9 @@ help never points into a dead end, and checks every number the script quotes
 from a board. It also covers the migration of both old save formats, broken
 and edited saves, replay versus erase, the adapter, the codec with
 leading-zero digits and the owner tool's parser, and it builds the room, the
-boards and the pictures without a browser.
+boards and the pictures without a browser. It checks that nothing said in the
+story is cacher talk or names anybody from the later games, and what can and
+cannot be written on line 2.
 
 `tests/e2e.js` plays two contrasting routes in a real browser, one
 keyboard-only on a desktop and one touch-only on a phone, looking at
@@ -313,7 +332,8 @@ everything. It reloads and switches language in the middle of lines, choices
 and boards, measures the layout on six screen sizes (whole device pixels per
 game pixel, nothing off screen, the way on always in reach), and covers names
 and focus, old and broken saves, blocked storage, offline use under a
-sub-path, `file://` and the setup round trip. It also comes back as a visitor
+sub-path, `file://` and the setup round trip. It signs line 2 with the
+keyboard on a desktop and by touch on a small phone. It also comes back as a visitor
 whose browser still has the previous release stored (served straight from
 git), and as a player in the middle of the game while the owner publishes new
 coordinates. It never prints the coordinates.

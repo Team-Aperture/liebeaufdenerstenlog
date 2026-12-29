@@ -68,7 +68,7 @@
         "GEFUNDEN: SIE"
       ],
       kicker: "SEKTOR 7C · LOGZENTRALE",
-      subtitle: "Zwei Einheiten, ein Logbuch, eine Abweichung. Das LOG möchte wissen, wer die Dose zuerst gefunden hat. Beide sagen: die jeweils andere.",
+      subtitle: "Zwei Einheiten, ein Logbuch, eine Abweichung. Das LOG möchte wissen, wer den Messpunkt zuerst gefunden hat. Beide sagen: die jeweils andere.",
       titleNeed: "Ein Rätselspiel für einen Mystery-Cache. Rund 20 bis 30 Minuten, drei Messungen, keine Zeitmessung. Am Ende gibt das LOG die Final-Koordinaten frei.",
       start: "Neues Spiel",
       resume: "Fortsetzen",
@@ -147,7 +147,7 @@
       lookAt: "Ansehen:",
       backTo: "Weiter:",
       coordsShort: "Zieldaten",
-      cardPage: "Eintrag 1 · Original aus der Dose",
+      cardPage: "Eintrag 1 · Logbuch am Messpunkt",
       cardPageAlt: "Eine Logbuchseite. In Zeile 1 stehen zwei Namen nebeneinander: R-3MI in kleiner roter Schrift, die 3 doppelt unterstrichen, und V-TGM in großer grüner Schrift auf einer Lineallinie. Zeile 2 ist leer.",
       cardPhoto: "Messfoto 7C-0001",
       cardPhotoAlt: "Ein Foto: V-TGM springt, R-3MI beugt sich herunter, ihre Hände treffen sich, dazwischen ein Funke. Es ist das Emblem von Team_Aperture.",
@@ -157,6 +157,12 @@
       rewardTitle: "ZIELDATEN",
       rewardLead: "Zeile 1 ist vergeben. Zweimal. Deine Zeile wartet. Bitte einen Stift mitbringen: R-3MI fragt hinterher danach.",
       rewardNote: "Der Umgebungsplan im Spiel ist erfunden. Für die Suche gelten allein diese Koordinaten und das Listing.",
+      line2Label: "Zeile 2",
+      line2Placeholder: "dein Name",
+      line2Write: "Eintragen",
+      line2Hint: "Zeile 2 gehört dir. Hier kannst du dich schon einmal zur Probe eintragen: mit Bleistift, und nur in diesem Browser.",
+      line2Free: "Zeile 2 ist frei.",
+      line2Has: (name) => "In Zeile 2 steht mit Bleistift: " + name + ".",
       coordsLabel: "Ort des ersten Logs · Final-Koordinaten",
       copy: "Koordinaten kopieren",
       copied: "Kopiert.",
@@ -195,7 +201,7 @@
         "FOUND: YOU"
       ],
       kicker: "SECTOR 7C · LOG ROOM",
-      subtitle: "Two units, one logbook, one deviation. The LOG would like to know who found the cache first. Each of them says: the other one.",
+      subtitle: "Two units, one logbook, one deviation. The LOG would like to know who found the survey point first. Each of them says: the other one.",
       titleNeed: "A puzzle game for a mystery cache. About 20 to 30 minutes, three measurements, nothing is timed. At the end the LOG releases the final coordinates.",
       start: "New game",
       resume: "Continue",
@@ -272,7 +278,7 @@
       lookAt: "Look at:",
       backTo: "Continue:",
       coordsShort: "Target data",
-      cardPage: "Entry 1 · original from the cache",
+      cardPage: "Entry 1 · logbook at the survey point",
       cardPageAlt: "A logbook page. Line 1 holds two names side by side: R-3MI in small red writing, the 3 underlined twice, and V-TGM in large green writing on a ruler line. Line 2 is empty.",
       cardPhoto: "Measurement photo 7C-0001",
       cardPhotoAlt: "A photo: V-TGM is jumping, R-3MI is bending down, their hands meet, a spark between them. It is the Team_Aperture emblem.",
@@ -281,6 +287,12 @@
       rewardTitle: "TARGET DATA",
       rewardLead: "Line 1 is taken. Twice. Your line is waiting. Please bring a pen: R-3MI will ask about it afterwards.",
       rewardNote: "The site plan in the game is made up. For the search, only these coordinates and the listing count.",
+      line2Label: "Line 2",
+      line2Placeholder: "your name",
+      line2Write: "Sign",
+      line2Hint: "Line 2 is yours. You can sign it here as a rehearsal: in pencil, and only in this browser.",
+      line2Free: "Line 2 is free.",
+      line2Has: (name) => "Line 2 says, in pencil: " + name + ".",
       coordsLabel: "Place of the first log · final coordinates",
       copy: "Copy coordinates",
       copied: "Copied.",
@@ -403,14 +415,16 @@
 
   scenes["pro.case"] = {
     lines: [
-      LOG("ZUM VORGANG. LOG R-3MI, EINTRAG 1: »ERSTFUND: V-TGM.« LOG V-TGM, EINTRAG 1: »FIRST TO FIND: R-3MI.« AUF DEUTSCH: ERSTFUND, R-3MI.",
-          "TO THE MATTER. LOG R-3MI, ENTRY 1: “ERSTFUND: V-TGM.” IN ENGLISH: FIRST FIND, V-TGM. LOG V-TGM, ENTRY 1: “FIRST TO FIND: R-3MI.”", { fx: "crt:eintrag" }),
-      LOG("ZWEI EINHEITEN BEANSPRUCHEN DENSELBEN ERSTFUND. JEDE FÜR DIE ANDERE. DIESER FALL IST NICHT VORGESEHEN. VORGESEHEN IST STREIT.",
-          "TWO UNITS CLAIM THE SAME FIRST FIND. EACH ON BEHALF OF THE OTHER. THIS CASE IS NOT PROVIDED FOR. WHAT IS PROVIDED FOR IS AN ARGUMENT."),
-      RM("Wir können streiten! Also: V-TGM hat die Dose zuerst gefunden. So. Jetzt ist V-TGM dran.",
-         "We can argue! Right: V-TGM found the cache first. There. Now it is V-TGM's turn.", "proud"),
+      LOG("ZUM VORGANG. ERSTER GEMEINSAMER AUFTRAG DER EINHEITEN R-3MI UND V-TGM: MESSPUNKT 7C-0001 FINDEN. ZUR LAGE STAND IM PLAN NUR: »AUF DEM GELÄNDE«.",
+          "TO THE MATTER. THE FIRST JOINT ASSIGNMENT OF UNITS R-3MI AND V-TGM: FIND SURVEY POINT 7C-0001. FOR ITS POSITION THE PLAN SAID ONLY: “ON THE GROUNDS”."),
+      LOG("LOG R-3MI, EINTRAG 1: »MESSPUNKT GEFUNDEN VON: V-TGM.« LOG V-TGM, EINTRAG 1: »SURVEY POINT FOUND BY: R-3MI.« AUF DEUTSCH: GEFUNDEN VON R-3MI.",
+          "LOG R-3MI, ENTRY 1: “MESSPUNKT GEFUNDEN VON: V-TGM.” IN ENGLISH: FOUND BY V-TGM. LOG V-TGM, ENTRY 1: “SURVEY POINT FOUND BY: R-3MI.”", { fx: "crt:eintrag" }),
+      LOG("ZWEI EINHEITEN, EIN FUND. JEDE SCHREIBT IHN DER ANDEREN ZU. DIESER FALL IST NICHT VORGESEHEN. VORGESEHEN IST STREIT.",
+          "TWO UNITS, ONE FIND. EACH CREDITS IT TO THE OTHER. THIS CASE IS NOT PROVIDED FOR. WHAT IS PROVIDED FOR IS AN ARGUMENT."),
+      RM("Wir können streiten! Also: V-TGM hat den Messpunkt zuerst gefunden. So. Jetzt ist V-TGM dran.",
+         "We can argue! Right: V-TGM found the survey point first. There. Now it is V-TGM's turn.", "proud"),
       VT("He found it first. I am right and he is wrong. That was an argument. Are we done?",
-         "Er hat sie zuerst gefunden. Ich habe recht, er nicht. Das war ein Streit. Sind wir fertig?", "deadpan"),
+         "Er hat ihn zuerst gefunden. Ich habe recht, er nicht. Das war ein Streit. Sind wir fertig?", "deadpan"),
       LOG("DAS IST KEIN STREIT. DAS IST ZWEIMAL DIESELBE HÖFLICHKEIT. BIS ZUR KLÄRUNG GILT ZEUGENTRENNUNG: MINDESTABSTAND 3 METER.",
           "THAT IS NOT AN ARGUMENT. THAT IS THE SAME POLITENESS TWICE. UNTIL THIS IS SETTLED THE WITNESSES ARE SEPARATED: MINIMUM DISTANCE 3 METRES.", { dist: 3, cue: "relay", fx: "beacon" }),
       N("Die beiden gehen auseinander, jede Einheit auf ihre Markierung. Es sieht aus, als hätten sie das noch nie gemacht.",
@@ -453,8 +467,8 @@
          "Together! Yes! In the sense of: the same shift. The same sector. The same … postcode.", "wide", { act: { r3mi: "fidget" } }),
       VT("Do not help him. He will keep listing things we share until somebody stops him.",
          "Hilf ihm nicht. Er zählt sonst so lange Dinge auf, die wir gemeinsam haben, bis ihn jemand aufhält.", "eyeroll"),
-      LOG("DIE AUSSAGE DER PRÜFPERSON IST EINE VERMUTUNG. VERMUTUNGEN SIND KEINE MESSWERTE. SIE WIRD ALS HYPOTHESE H1 GEFÜHRT.",
-          "THE EXAMINER'S STATEMENT IS AN ASSUMPTION. ASSUMPTIONS ARE NOT MEASUREMENTS. IT IS FILED AS HYPOTHESIS H1.", { logged: "zusammen", act: { r3mi: "idle" } })
+      LOG("DIE AUSSAGE DER PRÜFPERSON IST EINE VERMUTUNG. VERMUTUNGEN SIND KEINE MESSWERTE. SIE WIRD ALS HYPOTHESE NR. 1 GEFÜHRT.",
+          "THE EXAMINER'S STATEMENT IS AN ASSUMPTION. ASSUMPTIONS ARE NOT MEASUREMENTS. IT IS FILED AS HYPOTHESIS NO. 1.", { logged: "zusammen", act: { r3mi: "idle" } })
     ],
     then: { next: "pro.plan" }
   };
@@ -579,10 +593,10 @@
    * ------------------------------------------------------------------ */
   scenes["m3.intro"] = {
     lines: [
-      LOG("MESSUNG 3. VERMUTUNG: ES GAB ZWEI DOSEN AN ZWEI ORTEN. DANN HÄTTE JEDE EINHEIT IHRE EIGENE GEFUNDEN, UND NIEMAND WAR HÖFLICH.",
-          "MEASUREMENT 3. ASSUMPTION: THERE WERE TWO CACHES IN TWO PLACES. THEN EACH UNIT WOULD HAVE FOUND ITS OWN, AND NOBODY WAS BEING POLITE.", { fx: "crt:m3" }),
-      LOG("BEIDE SCHRITTZÄHLER MELDEN DASSELBE: START AM TOR, DANACH JEDER WEG DES GELÄNDES GENAU EINMAL. WO DIESE RUNDE ENDET, LAG DIE DOSE.",
-          "BOTH STEP COUNTERS REPORT THE SAME: START AT THE GATE, THEN EVERY PATH ON THE GROUNDS EXACTLY ONCE. WHERE THAT ROUND ENDS IS WHERE THE CACHE LAY."),
+      LOG("MESSUNG 3. VERMUTUNG: ES GAB ZWEI ORTE, UND JEDE EINHEIT HIELT IHREN FÜR DEN MESSPUNKT. DANN HÄTTE JEDE IHREN EIGENEN GEFUNDEN, UND NIEMAND WAR HÖFLICH.",
+          "MEASUREMENT 3. ASSUMPTION: THERE WERE TWO PLACES, AND EACH UNIT TOOK ITS OWN FOR THE SURVEY POINT. THEN EACH WOULD HAVE FOUND ITS OWN, AND NOBODY WAS BEING POLITE.", { fx: "crt:m3" }),
+      LOG("BEIDE SCHRITTZÄHLER MELDEN DASSELBE: START AM TOR, DANACH JEDER WEG DES GELÄNDES GENAU EINMAL. ZU PRÜFEN IST, WO DIESE RUNDE ENDET.",
+          "BOTH STEP COUNTERS REPORT THE SAME: START AT THE GATE, THEN EVERY PATH ON THE GROUNDS EXACTLY ONCE. TO BE CHECKED: WHERE THAT ROUND ENDS."),
       RM("Jeder Weg genau einmal! Das war mein Plan. Kein Weg doppelt, keiner vergessen. Ich hatte eine Liste. Die Liste hatte ein Inhaltsverzeichnis.",
          "Every path exactly once! That was my plan. No path twice, none left out. I had a list. The list had a table of contents.", "proud"),
       VT("It was the longest possible way to anywhere. I noticed at the pond. I said nothing. It was a nice pond.",
@@ -594,10 +608,10 @@
 
   scenes["m3.outro"] = {
     lines: [
-      LOG("DIE RUNDE ENDET AM MESSPUNKT. JEDE MÖGLICHE RUNDE ENDET DORT. ES GAB EINE DOSE AN EINEM ORT. DER ORT IST NICHT VERTAUSCHT.",
-          "THE ROUND ENDS AT THE SURVEY POINT. EVERY POSSIBLE ROUND ENDS THERE. THERE WAS ONE CACHE IN ONE PLACE. THE PLACE IS NOT SWAPPED.", { fx: "crt:m3ok", cue: "ok" }),
-      LOG("KÜRZESTER WEG VOM TOR ZUR DOSE: 384 METER. GEGANGEN WURDEN: 2.705 METER. UMWEG: 2.321 METER. EIN GRUND FÜR DEN UMWEG IST NICHT AKTENKUNDIG.",
-          "SHORTEST WAY FROM THE GATE TO THE CACHE: 384 METRES. DISTANCE WALKED: 2,705 METRES. DETOUR: 2,321 METRES. NO REASON FOR THE DETOUR IS ON FILE."),
+      LOG("DIE RUNDE ENDET AM MESSPUNKT. JEDE MÖGLICHE RUNDE ENDET DORT. BEIDE EINHEITEN STANDEN AM SELBEN ORT. DER ORT IST NICHT VERTAUSCHT.",
+          "THE ROUND ENDS AT THE SURVEY POINT. EVERY POSSIBLE ROUND ENDS THERE. BOTH UNITS STOOD IN THE SAME PLACE. THE PLACE IS NOT SWAPPED.", { fx: "crt:m3ok", cue: "ok" }),
+      LOG("KÜRZESTER WEG VOM TOR ZUM MESSPUNKT: 384 METER. GEGANGEN WURDEN: 2.705 METER. UMWEG: 2.321 METER. EIN GRUND FÜR DEN UMWEG IST NICHT AKTENKUNDIG.",
+          "SHORTEST WAY FROM THE GATE TO THE SURVEY POINT: 384 METRES. DISTANCE WALKED: 2,705 METRES. DETOUR: 2,321 METRES. NO REASON FOR THE DETOUR IS ON FILE."),
       RM("Der Grund ist Gründlichkeit! Und das Wetter war gut. Und es gab unterwegs noch so viel zu besprechen. Zum Beispiel das Wetter.",
          "The reason is thoroughness! And the weather was good. And there was still so much to discuss on the way. The weather, for example.", "nervous", { act: { r3mi: "fidget" } }),
       VT("Two thousand three hundred metres of weather. I would walk them again. Do not write that down.",
@@ -624,24 +638,24 @@
           "RESULT OF DEVIATION ANALYSIS 7C-0001. LINES: NOT SWAPPED. UNITS: NOT SWAPPED. PLACE: NOT SWAPPED.", { fx: "crt:ergebnis" }),
       LOG("DAMIT IST JEDE TECHNISCHE URSACHE AUSGESCHLOSSEN. LAUT HANDBUCH VERBLEIBT GENAU EINE: ABSICHT. EINHEIT R-3MI, WARUM STEHT IN IHREM LOG V-TGM?",
           "EVERY TECHNICAL CAUSE IS THEREBY RULED OUT. ACCORDING TO THE MANUAL EXACTLY ONE REMAINS: INTENT. UNIT R-3MI, WHY DOES YOUR LOG SAY V-TGM?"),
-      RM("Also. Ich habe die Dose gesehen. Um 14 Uhr 08 und 12 Sekunden. Sie lag unter … nein. Das sage ich nicht, sonst ist es ja kein Versteck mehr.",
-         "Well. I saw the cache. At 14:08 and 12 seconds. It was lying under … no. I am not saying, or it would not be a hiding place any more.", "nervous", { act: { r3mi: "fidget" } }),
+      RM("Also. Ich habe den Messpunkt gesehen. Um 14 Uhr 08 und 12 Sekunden. Er war … nein. Wo genau, sage ich nicht. Wer ihn sucht, soll ihn auch selbst finden dürfen.",
+         "Well. I saw the survey point. At 14:08 and 12 seconds. It was … no. I am not saying where exactly. Whoever looks for it should get to find it themselves.", "nervous", { act: { r3mi: "fidget" } }),
       RM("Aber V-TGM hatte den ganzen Weg lang gesucht. Hinter allem. Ich dachte: Wenn ich jetzt »Hier!« rufe, ist das Suchen vorbei. Also habe ich gewartet. Vier Sekunden.",
          "But V-TGM had been searching the whole way. Behind everything. I thought: if I shout “Here!” now, the searching is over. So I waited. Four seconds.", "soft"),
       LOG("EINHEIT V-TGM, WARUM STEHT IN IHREM LOG R-3MI?",
           "UNIT V-TGM, WHY DOES YOUR LOG SAY R-3MI?", { act: { r3mi: "idle" } }),
-      VT("I saw it at 14:08 and 12 seconds. The same second. He had never found one before. He had a speech ready for it. I had heard him practise.",
-         "Ich habe sie um 14:08:12 gesehen. In derselben Sekunde. Er hatte noch nie eine gefunden. Er hatte eine Rede dafür vorbereitet. Ich hatte ihn üben gehört.", "neutral"),
+      VT("I saw it at 14:08 and 12 seconds. The same second. It was his first survey point. He had a speech ready for it. I had heard him practise.",
+         "Ich habe ihn um 14:08:12 gesehen. In derselben Sekunde. Es war sein erster Messpunkt. Er hatte eine Rede dafür vorbereitet. Ich hatte ihn üben gehört.", "neutral"),
       VT("So I looked at a tree for four seconds. It was an unremarkable tree. I gave it my full attention.",
          "Also habe ich vier Sekunden lang einen Baum angesehen. Es war ein unauffälliger Baum. Er hatte meine volle Aufmerksamkeit.", "aside"),
       LOG("BEIDE EINHEITEN HABEN DEN FUND ZURÜCKGEHALTEN, DAMIT DIE ANDERE IHN MACHT. DAUER: 4,0 SEKUNDEN. DAS IST DIE LÄNGSTE IN DIESER ANLAGE GEMESSENE HÖFLICHKEIT.",
           "BOTH UNITS HELD BACK THE FIND SO THAT THE OTHER WOULD MAKE IT. DURATION: 4.0 SECONDS. THAT IS THE LONGEST POLITENESS EVER MEASURED IN THIS FACILITY."),
-      RM("Und dann haben wir gleichzeitig hingegriffen. Meine Rede habe ich nie gehalten. Sie hatte drei Teile und ein Fazit.",
-         "And then we both reached for it at the same moment. I never gave my speech. It had three parts and a conclusion.", "sad"),
+      RM("Und dann haben wir gleichzeitig »Hier!« gerufen. Meine Rede habe ich nie gehalten. Sie hatte drei Teile und ein Fazit.",
+         "And then we both called “Here!” at the same moment. I never gave my speech. It had three parts and a conclusion.", "sad"),
       VT("The conclusion was ‘thank you for coming along’. I know. He practises loudly.",
          "Das Fazit war: Danke, dass du mitgekommen bist. Ich weiß. Er übt laut.", "soft"),
-      LOG("EINTRAG 1, ORIGINAL AUS DER DOSE. ZEILE 1: ZWEI NAMEN. JEDER NAME STEHT IN DER HANDSCHRIFT DER JEWEILS ANDEREN EINHEIT.",
-          "ENTRY 1, ORIGINAL FROM THE CACHE. LINE 1: TWO NAMES. EACH NAME IS IN THE HANDWRITING OF THE OTHER UNIT.", { fx: "page", cue: "paper" }),
+      LOG("AM MESSPUNKT LIEGT EIN LOGBUCH. DAS IST VORSCHRIFT. HIER DIE ERSTE SEITE. ZEILE 1: ZWEI NAMEN. JEDER STEHT IN DER HANDSCHRIFT DER JEWEILS ANDEREN EINHEIT.",
+          "THERE IS A LOGBOOK AT THE SURVEY POINT. REGULATIONS REQUIRE ONE. THIS IS ITS FIRST PAGE. LINE 1: TWO NAMES. EACH IS IN THE HANDWRITING OF THE OTHER UNIT.", { fx: "page", cue: "paper" }),
       RM("Ich wollte sichergehen, dass V-TGM drinsteht. Mit Lineal. Einen Namen schreibt man nicht einfach so hin.",
          "I wanted to be sure V-TGM was in it. With a ruler. One does not simply write a name down any old way.", "proud"),
       VT("I wanted his name spelled right. He spells himself with a three. It is a whole conversation every time.",
@@ -738,20 +752,20 @@
 
   scenes["fin.release"] = {
     lines: [
-      LOG("NACHTRAG: HYPOTHESE H1 DER PRÜFPERSON (»GEHÖREN ZUSAMMEN«) IST BESTÄTIGT. VERMUTUNGEN SIND WEITERHIN KEINE MESSWERTE. DIESE WAR TROTZDEM RICHTIG.",
-          "ADDENDUM: THE EXAMINER'S HYPOTHESIS H1 (“BELONG TOGETHER”) IS CONFIRMED. ASSUMPTIONS ARE STILL NOT MEASUREMENTS. THIS ONE WAS RIGHT ALL THE SAME.", { if: { hallo: "zusammen" } }),
+      LOG("NACHTRAG: HYPOTHESE NR. 1 DER PRÜFPERSON (»GEHÖREN ZUSAMMEN«) IST BESTÄTIGT. VERMUTUNGEN SIND WEITERHIN KEINE MESSWERTE. DIESE WAR TROTZDEM RICHTIG.",
+          "ADDENDUM: THE EXAMINER'S HYPOTHESIS NO. 1 (“BELONG TOGETHER”) IS CONFIRMED. ASSUMPTIONS ARE STILL NOT MEASUREMENTS. THIS ONE WAS RIGHT ALL THE SAME.", { if: { hallo: "zusammen" } }),
       LOG("NACHTRAG: DER PRÜFPERSON WIRD NACHTRÄGLICH EIN GETRÄNK GENEHMIGT. ES IST KALT. ES WAR SCHON KALT.",
           "ADDENDUM: THE EXAMINER IS GRANTED A BEVERAGE AFTER ALL. IT IS COLD. IT WAS ALREADY COLD.", { if: { hallo: "kaffee" } }),
       LOG("NACHTRAG: DIE PRÜFPERSON BLIEB BIS ZULETZT FÖRMLICH. DAS »OFFENBAR« WIRD WIEDER EINGETRAGEN. ES WAR BERECHTIGT.",
           "ADDENDUM: THE EXAMINER REMAINED FORMAL TO THE END. THE “APPARENTLY” IS ENTERED AGAIN. IT WAS JUSTIFIED.", { if: { hallo: "formal" } }),
-      LOG("ABGLEICH ABGESCHLOSSEN. ZEILE 1 DES LOGBUCHS IST VERGEBEN. ZWEIMAL. ZEILE 2 IST FREI.",
-          "RECONCILIATION COMPLETE. LINE 1 OF THE LOGBOOK IS TAKEN. TWICE. LINE 2 IS FREE.", { fx: "crt:frei" }),
-      RM("Die ist für dich! Die Dose liegt noch da. Wir haben sie genau so zurückgelegt, wie sie war. Ich habe vorher ein Foto gemacht. Und eine Skizze.",
-         "That one is for you! The cache is still there. We put it back exactly the way it was. I took a photo first. And made a sketch.", "happy"),
+      LOG("ABGLEICH ABGESCHLOSSEN. ZEILE 1 IM LOGBUCH DES MESSPUNKTS IST VERGEBEN. ZWEIMAL. ZEILE 2 IST FREI.",
+          "RECONCILIATION COMPLETE. LINE 1 IN THE SURVEY POINT'S LOGBOOK IS TAKEN. TWICE. LINE 2 IS FREE.", { fx: "crt:frei" }),
+      RM("Die ist für dich! Der Messpunkt ist noch da, und sein Logbuch auch. Ich habe damals eine Skizze gemacht. Und zur Sicherheit ein Foto von der Skizze.",
+         "That one is for you! The survey point is still there, and so is its logbook. I made a sketch back then. And, to be safe, took a photo of the sketch.", "happy"),
       VT("Go and sign it. Take a pen. He will ask afterwards whether you took a pen.",
          "Geh hin und trag dich ein. Nimm einen Stift mit. Er wird hinterher fragen, ob du einen Stift dabeihattest.", "soft"),
-      LOG("ZIELDATEN WERDEN FREIGEGEBEN: ORT DES ERSTEN LOGS.",
-          "TARGET DATA IS RELEASED: PLACE OF THE FIRST LOG.", { cue: "final" })
+      LOG("LETZTER AUFTRAG AN DIE PRÜFPERSON: MESSPUNKT 7C-0001 AUFSUCHEN, ZEILE 2 UNTERSCHREIBEN. ZIELDATEN WERDEN FREIGEGEBEN: ORT DES ERSTEN LOGS.",
+          "FINAL ASSIGNMENT FOR THE EXAMINER: VISIT SURVEY POINT 7C-0001, SIGN LINE 2. TARGET DATA IS RELEASED: PLACE OF THE FIRST LOG.", { cue: "final" })
     ]
   };
 
@@ -903,18 +917,18 @@
   objects.tins = {
     s0: {
       first: [
-        LOG("ASSERVATE: DREI BEHÄLTER AUS EINEM FRÜHEREN PRÜFVERFAHREN. EIN PETLING, EIN NANO UND EINER MIT FÜNF STERNEN. DAS VERFAHREN WURDE EINGESTELLT.",
-            "EVIDENCE: THREE CONTAINERS FROM AN EARLIER TEST PROCEDURE. A PETLING, A NANO AND ONE WITH FIVE STARS. THE PROCEDURE WAS DISCONTINUED.", { logged: "saw.tins" }),
-        RM("Das war ein Verträglichkeitstest! Mit Kerzen. Die Dosen waren sehr nett, aber sie haben alle nur über Koordinaten geredet.",
-           "That was a compatibility test! With candles. The containers were very nice, but all any of them talked about was coordinates.", "happy"),
-        VT("He went on three dates with three containers. Professionally. I waited outside. Also professionally.",
-           "Er hatte drei Verabredungen mit drei Dosen. Dienstlich. Ich habe draußen gewartet. Ebenfalls dienstlich.", "deadpan"),
-        LOG("DAS VERFAHREN WURDE DURCH DAS HEUTIGE ERSETZT. DAS HEUTIGE GILT ALS VERSTÄNDLICHER.",
-            "THE PROCEDURE WAS REPLACED BY TODAY'S. TODAY'S IS CONSIDERED EASIER TO UNDERSTAND.")
+        LOG("ASSERVATE: DREI BEHÄLTER AUS EINER VERTRÄGLICHKEITSPRÜFUNG. ZU PRÜFEN WAR, OB SIE IHREN INHALT VERTRAGEN. EINHEIT R-3MI PRÜFTE, OB MAN SICH MIT IHNEN VERTRÄGT.",
+            "EVIDENCE: THREE CONTAINERS FROM A COMPATIBILITY TEST. TO BE TESTED: WHETHER THEY GET ALONG WITH THEIR CONTENTS. UNIT R-3MI TESTED WHETHER ONE GETS ALONG WITH THEM.", { logged: "saw.tins" }),
+        RM("Auf dem Auftrag stand nur »Verträglichkeit«! Also war ich mit jedem einzeln essen. Bei Kerzenlicht. Sie waren sehr gute Zuhörer.",
+           "The order only said “compatibility”! So I took each of them out to dinner separately. By candlelight. They were very good listeners.", "happy"),
+        VT("Three dinners with three containers. On duty. I waited outside. Also on duty.",
+           "Drei Abendessen mit drei Behältern. Dienstlich. Ich habe draußen gewartet. Ebenfalls dienstlich.", "deadpan"),
+        LOG("DAS VERFAHREN WURDE EINGESTELLT UND DURCH DAS HEUTIGE ERSETZT. DAS HEUTIGE GILT ALS VERSTÄNDLICHER.",
+            "THE PROCEDURE WAS DISCONTINUED AND REPLACED BY TODAY'S. TODAY'S IS CONSIDERED EASIER TO UNDERSTAND.")
       ],
       again: [
-        LOG("ASSERVATE: PETRA, NANDO UND MYSTI. ALLE DREI WASSERDICHT. KEINE DAVON IST DIE HEUTE GESUCHTE DOSE.",
-            "EVIDENCE: PETRA, NANDO AND MYSTI. ALL THREE WATERTIGHT. NONE OF THEM IS THE CACHE IN QUESTION TODAY.")
+        LOG("ASSERVATE: PETRA, NANDO UND MYSTI. DIE NAMEN STAMMEN VON EINHEIT R-3MI. ALLE DREI GELTEN ALS VERSCHLOSSEN. DIE AKTE ÜBER DIE ABENDESSEN EBENFALLS.",
+            "EVIDENCE: PETRA, NANDO AND MYSTI. THE NAMES WERE GIVEN BY UNIT R-3MI. ALL THREE ARE SEALED. SO IS THE FILE ON THE DINNERS.")
       ]
     }
   };
@@ -1011,10 +1025,10 @@
     },
     s4: {
       first: [
-        LOG("AUSGANG. DER ABGLEICH IST ABGESCHLOSSEN. DAS VERLASSEN DES RAUMS IST AB SOFORT HÖFLICH. DRAUSSEN LIEGT EINE DOSE. DIE ZIELDATEN HABEN SIE.",
-            "EXIT. THE RECONCILIATION IS COMPLETE. LEAVING THE ROOM IS NOW POLITE. THERE IS A CACHE OUTSIDE. YOU HAVE THE TARGET DATA."),
-        RM("Viel Erfolg beim Suchen! Die Dose ist wasserdicht und liegt genau so, wie wir sie zurückgelegt haben. Ich habe die Skizze, falls du zweifelst.",
-           "Good luck with the search! The cache is watertight and lies exactly the way we put it back. I have the sketch, in case you have doubts.", "happy"),
+        LOG("AUSGANG. DER ABGLEICH IST ABGESCHLOSSEN. DAS VERLASSEN DES RAUMS IST AB SOFORT HÖFLICH. DRAUSSEN WARTET EIN MESSPUNKT. DIE ZIELDATEN HABEN SIE.",
+            "EXIT. THE RECONCILIATION IS COMPLETE. LEAVING THE ROOM IS NOW POLITE. A SURVEY POINT IS WAITING OUTSIDE. YOU HAVE THE TARGET DATA."),
+        RM("Viel Erfolg beim Suchen! Das Logbuch ist wetterfest verpackt, so will es die Vorschrift. Und ich habe die Skizze, falls du zweifelst.",
+           "Good luck with the search! The logbook is in weatherproof packaging, as the regulations demand. And I have the sketch, in case you have doubts.", "happy"),
         VT("Take the long way there. It is two thousand three hundred metres longer. It is worth it.",
            "Nimm den langen Weg dorthin. Er ist zweitausenddreihundert Meter länger. Er lohnt sich.", "soft")
       ],
@@ -1243,12 +1257,12 @@
            "Have you got a pen with you? For line 2. I am only asking. I have forty-one pens, in case you need one.", "happy"),
         VT("I told you he would ask.",
            "Ich habe dir gesagt, dass er fragt.", "amused"),
-        RM("Und sag der Dose einen Gruß! Sie kennt uns. Wir standen sehr lange davor und waren höflich.",
-           "And give the cache my regards! It knows us. We stood in front of it for a very long time, being polite.", "soft")
+        RM("Und sag dem Messpunkt einen Gruß! Er kennt uns. Wir standen sehr lange davor und waren höflich.",
+           "And give the survey point my regards! It knows us. We stood in front of it for a very long time, being polite.", "soft")
       ],
       again: [
-        [RM("Wenn du wiederkommst, erzähl, wie die Dose aussieht. Ob sie noch genau so liegt. Ich habe ja die Skizze zum Vergleichen.",
-            "When you come back, tell me what the cache looks like. Whether it still lies exactly the same way. I have the sketch to compare, after all.", "happy")],
+        [RM("Wenn du wiederkommst, erzähl, wie es dort aussieht. Ob noch alles so ist wie damals. Ich habe ja die Skizze zum Vergleichen.",
+            "When you come back, tell me what it looks like there. Whether everything is still the way it was. I have the sketch to compare, after all.", "happy")],
         [RM("Danke fürs Prüfen. Ich habe dich im LOG nachgeschlagen. Du stehst da als »gründlich«. Das habe ich nicht eingetragen. Fast nicht.",
             "Thank you for examining. I looked you up in the LOG. It lists you as “thorough”. I did not enter that. Almost not.", "soft")]
       ]
@@ -1321,11 +1335,11 @@
         RM("Und du warst höflich! Aber nicht zu lange. Vier Sekunden sind wirklich die Obergrenze, das wissen wir jetzt.",
            "And you were polite! But not for too long. Four seconds really is the upper limit, we know that now.", "happy"),
         VT("Go and find it. The coordinates are all you need. He will want to hear everything afterwards.",
-           "Geh sie suchen. Die Koordinaten sind alles, was du brauchst. Er wird hinterher alles hören wollen.", "amused")
+           "Geh ihn suchen. Die Koordinaten sind alles, was du brauchst. Er wird hinterher alles hören wollen.", "amused")
       ],
       again: [
         [VT("When you find it, do not wait four seconds. We already did that for everybody.",
-            "Wenn du sie findest, warte keine vier Sekunden. Das haben wir schon für alle erledigt.", "amused")],
+            "Wenn du ihn findest, warte keine vier Sekunden. Das haben wir schon für alle erledigt.", "amused")],
         [VT("He is drafting a welcome speech for when you come back. It has three parts and a conclusion. Act surprised.",
             "Er entwirft eine Begrüßungsrede für deine Rückkehr. Sie hat drei Teile und ein Fazit. Tu überrascht.", "soft")]
       ]
@@ -1562,7 +1576,7 @@
       },
       {
         title: T("DAS GELÄNDE: ELF WEGE", "THE GROUNDS: ELEVEN PATHS"),
-        goal: T("Geh vom Tor aus jeden der elf Wege genau einmal. Wo die Runde endet, lag die Dose.", "Starting at the gate, walk each of the eleven paths exactly once. Where the round ends is where the cache lay."),
+        goal: T("Geh vom Tor aus jeden der elf Wege genau einmal. Das LOG will wissen, wo diese Runde endet.", "Starting at the gate, walk each of the eleven paths exactly once. The LOG wants to know where that round ends."),
         steps: [
           T("Du stehst am TOR: dort, wo die rote und die grüne Marke sind. Tippe einen Ort mit grünem Ring an, um dorthin zu gehen.", "You are at the GATE: where the red and the green marker are. Tap a place with a green ring to walk there."),
           T("Ein gegangener Weg ist gestrichelt und lässt sich kein zweites Mal gehen. Durch einen Ort darfst du öfter kommen.", "A path you have walked is dashed and cannot be walked a second time. You may pass through a place more than once."),
@@ -1624,7 +1638,7 @@
     red2: T("PRÜFPERSON DRÜCKT ROT. ERNEUT. EINE GEWOHNHEIT ZEICHNET SICH AB.", "EXAMINER PRESSES RED. AGAIN. A HABIT IS EMERGING."),
     none: T("PRÜFPERSON DRÜCKT KEINEN KNOPF. ABSICHTLICH.", "EXAMINER PRESSES NO BUTTON. ON PURPOSE."),
     formal: T("PRÜFPERSON STELLT SICH FÖRMLICH VOR. »OFFENBAR« GESTRICHEN.", "EXAMINER INTRODUCES THEMSELVES FORMALLY. “APPARENTLY” STRUCK."),
-    zusammen: T("PRÜFPERSON ÄUSSERT HYPOTHESE H1: »GEHÖREN ZUSAMMEN«. UNBELEGT.", "EXAMINER STATES HYPOTHESIS H1: “BELONG TOGETHER”. UNPROVEN."),
+    zusammen: T("PRÜFPERSON ÄUSSERT HYPOTHESE NR. 1: »GEHÖREN ZUSAMMEN«. UNBELEGT.", "EXAMINER STATES HYPOTHESIS NO. 1: “BELONG TOGETHER”. UNPROVEN."),
     kaffee: T("PRÜFPERSON BEANTRAGT KAFFEE. ABGELEHNT.", "EXAMINER APPLIES FOR COFFEE. DENIED."),
     "saw.line": T("PRÜFPERSON BETRACHTET MESSLINIE. LINIE UNVERÄNDERT.", "EXAMINER LOOKS AT MEASURING LINE. LINE UNCHANGED."),
     "saw.sign": T("PRÜFPERSON LIEST MOTTO. DAS NICHT GENEHMIGTE.", "EXAMINER READS MOTTO. THE UNAPPROVED ONE."),
@@ -1655,7 +1669,65 @@
     pruef: T("PRÜFPERSON UNTERSCHREIBT ALS PRÜFPERSON.", "EXAMINER SIGNS AS EXAMINER."),
     zeuge: T("PRÜFPERSON UNTERSCHREIBT ALS ZEUGENPERSON. AUSSAGE: SIEHE OBEN.", "EXAMINER SIGNS AS WITNESS. STATEMENT: SEE ABOVE."),
     trau: T("PRÜFPERSON UNTERSCHREIBT ALS TRAUZEUGENPERSON. VORGEMERKT. VERFÄLLT NICHT.", "EXAMINER SIGNS AS BEST MAN OR MAID OF HONOUR. ON RECORD FOR LATER. DOES NOT EXPIRE."),
+    line2: T("PRÜFPERSON TRÄGT SICH IN ZEILE 2 EIN. ZUR PROBE. MIT BLEISTIFT.", "EXAMINER SIGNS LINE 2. AS A REHEARSAL. IN PENCIL."),
     end: T("ABGLEICH ABGESCHLOSSEN. ZIELDATEN FREIGEGEBEN. PRÜFPERSON WAR HÖFLICH, ABER NICHT ZU LANGE.", "RECONCILIATION COMPLETE. TARGET DATA RELEASED. EXAMINER WAS POLITE, BUT NOT FOR TOO LONG.")
+  };
+
+  /* ==================================================================
+   * Line 2 of the logbook, on the target-data screen: the player may
+   * sign it, in pencil, as a rehearsal for the real book. What is said
+   * about it depends on what they write (LOGIC.line2Kind). {name} is
+   * their entry.
+   * ================================================================== */
+  const line2 = {
+    plain: [
+      LOG("ZEILE 2: »{name}«. MIT BLEISTIFT. DAS LOG WERTET DAS ALS PROBE. GÜLTIG WIRD DER EINTRAG ERST VOR ORT, IM ECHTEN BUCH.",
+          "LINE 2: “{name}”. IN PENCIL. THE LOG COUNTS THAT AS A REHEARSAL. THE ENTRY ONLY BECOMES VALID ON SITE, IN THE REAL BOOK."),
+      RM("Sehr sauber! Ganz ohne Lineal, und trotzdem beinahe auf der Linie. Darf ich das als Muster aufheben? Ich habe einen Ordner für gelungene Einträge. Bisher ist er leer.",
+         "Very neat! No ruler at all, and still nearly on the line. May I keep that as a sample? I have a folder for entries that turned out well. So far it is empty.", "happy"),
+      VT("It is spelled exactly the way you wrote it. I compared. That is rarer than you would think.",
+         "Es ist genau so geschrieben, wie du es geschrieben hast. Ich habe verglichen. Das ist seltener, als man denkt.", "amused")
+    ],
+    r3mi: [
+      LOG("DIESER NAME STEHT BEREITS IN ZEILE 1. DORT IN DER HANDSCHRIFT VON EINHEIT V-TGM. FÜR ZEILE 2 WIRD DER EIGENE NAME EMPFOHLEN.",
+          "THIS NAME IS ALREADY ON LINE 1. THERE IN THE HANDWRITING OF UNIT V-TGM. FOR LINE 2, ONE'S OWN NAME IS RECOMMENDED."),
+      RM("Zweimal ich! Das ist sehr schmeichelhaft. Aber dann stünde ich ja vor dir in der Schlange und hinter dir auch. Das gehört sich nicht.",
+         "Me, twice! That is very flattering. But then I would be standing ahead of you in the queue and behind you as well. That is not done.", "happy"),
+      VT("You did not underline the three. He will mention it.",
+         "Du hast die Drei nicht unterstrichen. Er wird es erwähnen.", "deadpan")
+    ],
+    vtgm: [
+      LOG("DIESER NAME STEHT BEREITS IN ZEILE 1. DORT IN DER HANDSCHRIFT VON EINHEIT R-3MI, MIT LINEAL. FÜR ZEILE 2 WIRD DER EIGENE NAME EMPFOHLEN.",
+          "THIS NAME IS ALREADY ON LINE 1. THERE IN THE HANDWRITING OF UNIT R-3MI, WITH A RULER. FOR LINE 2, ONE'S OWN NAME IS RECOMMENDED."),
+      VT("That is my name. You have spelled it correctly. That does not make it yours.",
+         "Das ist mein Name. Du hast ihn richtig geschrieben. Deiner wird er davon nicht.", "slit"),
+      RM("Ohne Lineal! Man sieht es sofort. Ich leihe dir gern meins. Aber schreib damit bitte deinen eigenen Namen.",
+         "Without a ruler! One can tell at once. I will gladly lend you mine. But please use it to write your own name.", "proud")
+    ],
+    log: [
+      LOG("DAS LOG TRÄGT SICH NICHT EIN. ES IST BEFANGEN. ES WAR AUSSERDEM NICHT DABEI. BITTE VERWENDEN SIE IHREN EIGENEN NAMEN.",
+          "THE LOG DOES NOT SIGN. IT IS BIASED. IT WAS, MOREOVER, NOT THERE. PLEASE USE YOUR OWN NAME."),
+      RM("Hat das LOG jetzt eine Handschrift? Sie sieht aus wie deine. Das ist bestimmt Zufall.",
+         "Has the LOG got handwriting now? It looks like yours. I am sure that is a coincidence.", "think"),
+      VT("It did not write that. It cannot hold a pencil. I asked it once.",
+         "Das hat es nicht geschrieben. Es kann keinen Bleistift halten. Ich habe es einmal gefragt.", "deadpan")
+    ],
+    plant: [
+      LOG("PFLANZEN ZÄHLEN NICHT. FÜR EINE EIGENE ZEILE REICHT DAS NICHT. BITTE TRAGEN SIE SICH SELBST EIN.",
+          "PLANTS DO NOT COUNT. THAT IS NOT ENOUGH FOR A LINE OF ONE'S OWN. PLEASE SIGN FOR YOURSELF."),
+      RM("Sie kann doch gar nicht schreiben! Oder? Ich lege ihr heute Abend vorsichtshalber einen Stift hin.",
+         "It cannot write, can it? I will put a pen next to it tonight, just in case.", "wide"),
+      VT("It leans. It does not write. Use your own name.",
+         "Sie neigt sich. Sie schreibt nicht. Nimm deinen eigenen Namen.", "amused")
+    ],
+    role: [
+      LOG("»{name}« IST EINE FUNKTION, KEIN NAME. DAS LOG KENNT DAS PROBLEM: ES HEISST SELBST NUR »LOG«. BITTE TRAGEN SIE TROTZDEM EINEN NAMEN EIN.",
+          "“{name}” IS A FUNCTION, NOT A NAME. THE LOG KNOWS THE PROBLEM: IT IS ITSELF ONLY CALLED “LOG”. PLEASE ENTER A NAME ALL THE SAME."),
+      RM("Aber es ist eine schöne Funktion! Ich hätte sie auch gern einmal. Nur für einen Tag. Ich würde sehr gründlich prüfen.",
+         "But it is a lovely function! I would like to have it some time, too. Just for a day. I would examine very thoroughly.", "happy"),
+      VT("He would examine for a week and call it a day. Write your own name.",
+         "Er würde eine Woche lang prüfen und es einen Tag nennen. Schreib deinen eigenen Namen.", "amused")
+    ]
   };
 
   /* What the LOG's little screen says at each point (max. 6 characters a row, 3 rows). */
@@ -1676,6 +1748,6 @@
 
   root.STORY = {
     cast: cast, ui: ui, beats: beats, goalAfter: goalAfter, scenes: scenes, objects: objects,
-    boards: boards, helpBarks: helpBarks, record: record, crt: crt
+    boards: boards, helpBarks: helpBarks, record: record, crt: crt, line2: line2
   };
 })(typeof window !== "undefined" ? window : globalThis);

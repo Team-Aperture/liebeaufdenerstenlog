@@ -295,7 +295,7 @@
         return true;
       });
     }
-    // three small containers on top: a petling, a nano and something with five stars
+    // three small containers on top, kept as evidence: a tube, a tiny one and a box with a label
     s.cylV(4, 94, 1.5, 44, 50, (f) => { f.mat = M.COLD; f.alb = f.tag === TAG.CYL_TOP ? 0.5 : 0.72; if (f.v > 4.6) { f.mat = M.RED_PAINT; f.alb = 0.7; } return true; });
     s.cylV(6, 100, 1.0, 44, 45.6, (f) => { f.mat = M.STEEL; f.alb = 0.8; return true; });
     s.box(2.5, 103.5, 44, 7.5, 108, 47.5, (f) => { f.mat = M.COPPER; f.alb = 0.5; K.bevel(f, 0.2); if (f.tag === FACE.RIGHT && Math.abs(f.u - 2.2) < 0.7 && Math.abs(f.v - 1.8) < 0.7) { f.mat = M.HAZARD; f.alb = 0.95; } return true; });

@@ -612,15 +612,19 @@
    * each in the other one's hand. V-TGM writes small and exactly (and
    * underlines the 3, because of the conversation it saves). R-3MI writes
    * large, with a ruler.
+   *
+   * Line 2 is the player's. `name` is what they have written there (see
+   * cleanName), `shown` how many of its letters the pencil has got to;
+   * leave it out for all of them.
    */
-  function page(free, tick) {
+  function page(free, tick, name, shown) {
     const w = 132, h = 78;
     const b = buf(w, h, C.WHITE);
     frame(b, 0, 0, w, h, C.S8);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (((x * 13 + y * 7) % 53) === 0) px(b, x, y, C.PEACH);
     [14, 39, 64].forEach((y) => { disc(b, 7, y, 2, C.S9); disc(b, 7, y, 1, C.S4); });
     text(b, "LOGBUCH", 16, 5, C.S7);
-    text(b, "FTF", w - 18, 5, C.S9);
+    text(b, "7C-0001", w - 6 - tw("7C-0001"), 5, C.S9);                                    // the survey point it lies at
     line(b, 14, 13, w - 5, 13, C.S9, 1);
     line(b, 13, 2, 13, h - 3, C.SALMON, 1);
     /* line 1 */
@@ -639,12 +643,66 @@
     text(b, "2", 17, 52, C.S7);
     for (let x = 28; x < w - 8; x += 3) px(b, x, 60, C.S8);
     if (free) {
-      if (tick) rect(b, 28, 49, 2, 10, C.PINK);
-      /* a pencil, waiting */
-      line(b, w - 34, 62, w - 14, 46, C.AMBER, 2); line(b, w - 13, 46, w - 11, 44, C.PINK, 2); px(b, w - 35, 64, C.S2); px(b, w - 34, 63, C.PEACH);
+      const all = String(name || "");
+      if (!all) {
+        if (tick) rect(b, 28, 49, 2, 10, C.PINK);
+        /* a pencil, waiting */
+        pencil(b, w - 35, 64, w - 14, 46);
+      } else {
+        /* in pencil, by hand: no ruler, so the letters do not quite keep to the line */
+        const sc = tw(all) * 2 <= LINE2_W ? 2 : 1;
+        const top = sc === 2 ? 49 : 53;
+        const n = shown == null ? all.length : Math.max(0, Math.min(all.length, shown));
+        let x = 28;
+        for (let i = 0; i < n; i++) {
+          if (x + tw(all[i]) * sc > 28 + LINE2_W + 1) break;                           // never past the end of the line
+          x = text(b, all[i], x, top + WOBBLE[i % WOBBLE.length], C.S5, sc);
+        }
+        /* the pencil stays where it stopped writing. A long entry leaves it no room there:
+           while it writes it stands steeper, and afterwards it is put down under the line */
+        const tip = x + 1;
+        if (tip + 21 <= w - 7) pencil(b, tip, 61, tip + 21, 45);
+        else if (n < all.length) pencil(b, Math.min(tip, w - 12), 61, w - 7, 45);
+        else { rect(b, w - 36, 63, 22, 2, C.AMBER); rect(b, w - 14, 63, 3, 2, C.PINK); px(b, w - 38, 64, C.S2); px(b, w - 37, 63, C.PEACH); px(b, w - 37, 64, C.PEACH); }
+      }
     }
     line(b, 14, 67, w - 5, 67, C.S10, 1);
     return b;
+  }
+
+  /** How wide line 2 is, and how a hand without a ruler wanders. */
+  const LINE2_W = 96;
+  const WOBBLE = [0, 0, 1, 0, -1, 0, 0, 1, 0, -1, 0, 1];
+  const NAME_MAX = 20;
+
+  function pencil(b, x0, y0, x1, y1) {
+    line(b, x0 + 1, y0 - 2, x1, y1, C.AMBER, 2);
+    line(b, x1 + 1, y1, x1 + 3, y1 - 2, C.PINK, 2);
+    px(b, x0, y0, C.S2); px(b, x0 + 1, y0 - 1, C.PEACH);
+  }
+
+  const NO_GLYPH = K.glyphBits("\u2603");
+  const canWrite = (ch) => ch === "?" || !!WIDE[ch] || K.glyphBits(ch) !== NO_GLYPH;
+
+  /**
+   * What somebody typed, as it can be written on the page: capitals, the
+   * letters the font has, at most twenty of them and no more than fit on
+   * the line (M and W are wide). Accents come off (é is written E), ä ö ü
+   * stay, ß becomes SS.
+   */
+  function cleanName(raw) {
+    const s = String(raw == null ? "" : raw).toUpperCase().replace(/\u1e9e|ß/g, "SS").replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ");
+    let out = "";
+    for (const c0 of s) {
+      let ch = c0;
+      if ("ÄÖÜ".indexOf(ch) < 0 && ch.normalize) ch = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      if (ch.length !== 1) continue;
+      if (ch === " ") { if (out && out[out.length - 1] !== " ") out += " "; continue; }
+      if (canWrite(ch)) out += ch;
+    }
+    out = out.trim().slice(0, NAME_MAX).trim();
+    while (out && tw(out) > LINE2_W) out = out.slice(0, -1).trim();
+    return out;
   }
 
   /** MESSFOTO 7C-0001: the handshake, as the camera caught it. */
@@ -691,6 +749,7 @@
     draw: draw, targets: targets, hintFor: hintFor,
     crtFace: crtFace, panelFace: panelFace, chartFace: chartFace, mapFace: mapFace,
     logPortrait: logPortrait, page: page, photo: photo, icon: icon, toCanvas: toCanvas, buf: buf,
+    cleanName: cleanName, NAME_MAX: NAME_MAX,
     BAUM_W: BAUM_W, BAUM_H: BAUM_H, LAYOUT: LAYOUT, ICON: ICON, TOKEN: TOKEN
   };
 })(typeof window !== "undefined" ? window : globalThis);

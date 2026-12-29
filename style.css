@@ -476,7 +476,32 @@ body.wide .panel { padding-left: calc(22px + var(--safe-left)); padding-right: c
 .reward-note { color: var(--text); font-size: 12px; border-left: 2px solid var(--line-hi); padding-left: 8px; }
 .reward-hint summary { cursor: pointer; color: var(--amber); font-size: 12px; letter-spacing: 0.08em; }
 .reward-hint p { margin-top: 6px; color: var(--text-hi); overflow-wrap: anywhere; }
+.reward-left { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.line2 { align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.line2-label { color: var(--amber); font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; flex: none; }
+/* on a narrow screen the row is the field and its button; the label is still read out */
+body:not(.wide) .line2-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.line2 .btn { flex: none; }
+.line2-input {
+  flex: 1 1 90px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 4px 10px;
+  background: var(--void);
+  border: 1px solid var(--line-hi);
+  border-radius: 0;
+  color: var(--text-hi);
+  font: inherit;
+  font-size: 16px;              /* below 16px some phones zoom in on focus */
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.line2-input::placeholder { color: var(--text-dim); text-transform: none; letter-spacing: 0.02em; }
+.line2-input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.line2-hint { align-self: stretch; color: var(--text-dim); font-size: 11px; line-height: 1.4; }
+.reward-left .remarks { align-self: stretch; }
 body.wide .reward-body { flex-direction: row; align-items: flex-start; gap: 24px; }
+body.wide .reward-left { flex: none; width: min(46%, 440px); }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
