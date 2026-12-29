@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2b1630">
-  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#07080d">
+  <meta name="color-scheme" content="dark">
   <meta name="description" content="Liebe auf den ersten Log / Love On The First Log — ein zweisprachiges Pixel-Art-Rätsel für einen Mystery-Cache. A bilingual pixel-art puzzle for a mystery geocache.">
   <title>Liebe auf den ersten Log</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -14,7 +14,7 @@
 <body>
 
 <!-- ===================== TITLE ===================== -->
-<div id="titleScreen" class="overlay">
+<div id="titleScreen" class="title">
   <div class="title-card">
     <canvas id="titleCanvas" width="320" height="180" aria-hidden="true"></canvas>
     <div class="title-text">
@@ -31,14 +31,16 @@
       <div class="title-actions">
         <button id="btnContinue" class="btn primary" type="button" hidden></button>
         <button id="btnStart" class="btn primary" type="button"></button>
-        <button id="btnLegacy" class="btn" type="button" hidden></button>
+        <button id="btnCoords" class="btn pink" type="button" hidden></button>
       </div>
       <div class="title-actions secondary">
         <button id="btnTitleLang" class="btn tiny" type="button">EN</button>
         <button id="btnTitleSound" class="btn tiny" type="button" aria-pressed="false"></button>
+        <button id="btnTitleMotion" class="btn tiny" type="button" aria-pressed="false"></button>
         <button id="btnResetAll" class="btn tiny danger" type="button" hidden></button>
       </div>
       <p class="title-note" id="titleNote"></p>
+      <p class="title-note" id="disclaimer"></p>
     </div>
   </div>
 </div>
@@ -46,69 +48,121 @@
 <!-- ===================== GAME ===================== -->
 <div id="app" class="app" hidden>
 
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <div>
-        <p class="brand-title" id="brandTitle">Liebe auf den ersten Log</p>
-        <p class="brand-sub" id="uiSubtitle"></p>
-      </div>
-    </div>
-    <nav class="tools" aria-label="Einstellungen / Settings">
-      <button id="langBtn" class="btn tiny" type="button">EN</button>
-      <button id="soundBtn" class="btn tiny" type="button" aria-pressed="false"></button>
-      <button id="restartBtn" class="btn tiny danger" type="button"></button>
-    </nav>
+  <header class="hud">
+    <button id="menuBtn" class="btn tiny" type="button"></button>
+    <p id="hudStatus" class="hud-status"></p>
+    <button id="coordsBtn" class="btn tiny pink" type="button" hidden></button>
+    <button id="langBtn" class="btn tiny" type="button">EN</button>
   </header>
 
-  <div class="layout">
+  <main class="play" id="play">
+    <section class="stage-col">
+      <div class="stage-frame" id="stageFrame">
+        <canvas id="stage" role="img" aria-label=""></canvas>
+        <div id="hotLayer" class="hot-layer"></div>
+        <figure id="card" class="card" hidden>
+          <canvas id="cardCanvas" role="img" aria-label=""></canvas>
+          <figcaption id="cardCaption"></figcaption>
+        </figure>
+      </div>
+      <p id="goal" class="goal"><span class="goal-tag" id="goalTag"></span><span id="goalText"></span></p>
+    </section>
 
-    <main class="stage-col">
-      <section class="screen">
-        <canvas id="stage" width="320" height="180" role="img" aria-label=""></canvas>
-        <button id="skipBtn" class="skip-btn" type="button" hidden></button>
-      </section>
-
-      <section class="dialogue" aria-label="Dialog">
-        <div id="dialogueBox" class="dialogue-box" tabindex="-1">
-          <div class="speaker-row">
-            <canvas id="portrait" width="48" height="72" aria-hidden="true"></canvas>
-            <div class="speaker-text">
-              <p id="chapterTag" class="chapter-tag"></p>
-              <h2 id="speaker"></h2>
-            </div>
-          </div>
-          <p id="dialogueText" aria-hidden="true"></p>
-          <p id="dialogueSub" class="dialogue-sub" aria-hidden="true" hidden></p>
-          <p id="srLive" class="sr-only" aria-live="polite"></p>
-          <p id="status" class="status" aria-live="polite"></p>
-          <div id="choices" class="choices"></div>
-          <p id="prompt" hidden></p>
-          <p id="hint" class="hint"></p>
+    <section class="dialogue" id="dialogue" aria-label="Dialog" tabindex="-1">
+      <div class="speaker-row">
+        <canvas id="portrait" width="32" height="32" aria-hidden="true"></canvas>
+        <div class="speaker-text">
+          <p id="chapterTag" class="chapter-tag"></p>
+          <h2 id="speaker"></h2>
         </div>
-        <div id="reward" class="reward" hidden></div>
-      </section>
-    </main>
+      </div>
+      <p id="lineText" class="line-text" aria-hidden="true"></p>
+      <p id="lineSub" class="line-sub" aria-hidden="true" hidden></p>
+      <p id="srLive" class="sr-only" aria-live="polite"></p>
+      <p id="prompt" class="prompt" hidden></p>
+      <p id="hint" class="hint"></p>
+      <div id="choices" class="choices"></div>
+      <div id="things" class="things" hidden></div>
+    </section>
+  </main>
 
-    <!-- ===================== THE FILE ===================== -->
-    <aside class="file" aria-labelledby="fileTitle">
-      <h2 id="fileTitle"></h2>
-      <p id="fileSub" class="file-sub"></p>
-      <ol id="fileRecords" class="file-records"></ol>
-      <p id="fileCounter" class="file-line"></p>
-      <p id="fileTray" class="file-line"></p>
-      <button id="fileCoordsBtn" class="btn small" type="button" hidden></button>
-      <details id="fileHistory" class="file-history" hidden>
-        <summary id="fileHistoryTitle"></summary>
-        <ol id="fileHistoryList"></ol>
-      </details>
-    </aside>
-  </div>
+  <!-- ===================== A BOARD ===================== -->
+  <section id="boardPanel" class="panel board-panel" role="dialog" aria-modal="true" aria-labelledby="boardTitle" hidden>
+    <header class="panel-head">
+      <div>
+        <p id="boardRound" class="tag"></p>
+        <h2 id="boardTitle"></h2>
+      </div>
+      <button id="boardClose" class="btn tiny" type="button"></button>
+    </header>
+    <div class="board-body">
+      <div class="box goal-box">
+        <h3 id="bGoalH"></h3>
+        <p id="bGoal"></p>
+      </div>
+      <div class="board-main">
+        <div class="board-frame" id="boardFrame">
+          <canvas id="boardCanvas" role="img" aria-label=""></canvas>
+          <div id="boardTargets" class="board-targets"></div>
+        </div>
+        <ul id="boardStatus" class="board-status" aria-live="polite"></ul>
+        <div class="board-actions">
+          <button id="boardUndo" class="btn small" type="button"></button>
+          <button id="boardReset" class="btn small" type="button"></button>
+          <button id="boardHelp" class="btn small amber" type="button"></button>
+          <button id="boardNext" class="btn primary" type="button" hidden></button>
+        </div>
+      </div>
+      <div class="board-side">
+        <div id="boardRemarks" class="remarks" aria-live="polite"></div>
+        <div class="box" id="bExtraBox" hidden>
+          <h3 id="bExtraH"></h3>
+          <ol id="bExtra"></ol>
+        </div>
+        <div class="box help-box" id="bHelpBox" hidden>
+          <h3 id="bHelpH"></h3>
+          <ol id="bHelp"></ol>
+        </div>
+        <div class="box">
+          <h3 id="bStepsH"></h3>
+          <ol id="bSteps"></ol>
+        </div>
+        <div class="box">
+          <h3 id="bLegendH"></h3>
+          <ul id="bLegend" class="legend"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <footer class="footer">
-    <p><span class="dot" aria-hidden="true"></span><span id="saveNote"></span> · <span id="offlineNote"></span></p>
-    <p id="disclaimer"></p>
-  </footer>
+  <!-- ===================== TARGET DATA ===================== -->
+  <section id="reward" class="panel reward" role="dialog" aria-modal="true" aria-labelledby="rewardTitle" hidden></section>
+
+  <!-- ===================== MENU ===================== -->
+  <section id="menu" class="panel menu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
+    <header class="panel-head">
+      <h2 id="menuTitle"></h2>
+    </header>
+    <div class="menu-list">
+      <button id="menuContinue" class="btn primary" type="button"></button>
+      <button id="menuProtocol" class="btn" type="button"></button>
+      <button id="menuSound" class="btn" type="button" aria-pressed="false"></button>
+      <button id="menuMotion" class="btn" type="button" aria-pressed="false"></button>
+      <button id="menuReplay" class="btn" type="button"></button>
+      <button id="menuTitleBtn" class="btn" type="button"></button>
+    </div>
+    <p class="menu-note" id="menuNote"></p>
+  </section>
+
+  <!-- ===================== RECORD ===================== -->
+  <section id="protocol" class="panel protocol" role="dialog" aria-modal="true" aria-labelledby="protocolTitle" hidden>
+    <header class="panel-head">
+      <h2 id="protocolTitle"></h2>
+      <button id="protocolClose" class="btn tiny" type="button"></button>
+    </header>
+    <p id="protocolHint" class="menu-note"></p>
+    <ol id="protocolList" class="protocol-list"></ol>
+  </section>
 </div>
 
 <noscript>
@@ -120,13 +174,17 @@
 <script src="js/coords.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/art.js"></script>
-<script src="js/hosts.js"></script>
 <script src="js/logo.js"></script>
 <script src="js/emblem.js"></script>
+<script src="js/iso.js"></script>
+<script src="js/actors.js"></script>
+<script src="js/room.js"></script>
 <script src="js/story.js"></script>
+<script src="js/puzzles.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/progress.js"></script>
-<script src="js/scenes.js"></script>
+<script src="js/boards.js"></script>
+<script src="js/stage.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

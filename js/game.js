@@ -1,18 +1,27 @@
 /* =====================================================================
- * game.js — the screen, the controls, and the save on this device.
+ * game.js — the page: what is shown, what can be pressed, what is kept.
  *
- * logic.js decides what happens, story.js says it, scenes.js draws it.
- * This file wires them to the page: the typewriter, the buttons that
- * mirror everything on the canvas, pointer and keyboard input, sound,
- * language, the file panel, the reward and the title screen.
+ * logic.js decides what happens, story.js says it, stage.js and
+ * boards.js draw it. This file wires them to the document: the
+ * typewriter, the buttons, pointer and keyboard, sound, language, the
+ * board panel, the menu, the target data and the title screen.
+ *
+ * Everything on screen follows from the save. `render()` can be called
+ * at any time and shows the same thing again.
  * ===================================================================== */
 "use strict";
 
 (function () {
   const $ = (id) => document.getElementById(id);
   const K = PROGRESS.KEYS;
+  const C = KA.C, PAL = KA.PALETTE_U32;
 
-  const REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
 
   /* ------------------------------------------------------------------
    * Storage that never throws
@@ -24,201 +33,296 @@
   };
 
   const navLang = (navigator.language || "de").toLowerCase().indexOf("de") === 0 ? "de" : "en";
-  const loaded = PROGRESS.load(store.get(K.v4), store.get(K.v3), navLang);
+  const loaded = PROGRESS.load(store.get(K.v5), store.get(K.v4), store.get(K.v3), navLang);
   let save = loaded.save;
   if (loaded.backupCorrupt) store.set(K.corrupt, loaded.backupCorrupt);
 
   function persist() {
     PROGRESS.sync(save);
-    store.set(K.v4, JSON.stringify(save));
+    store.set(K.v5, JSON.stringify(save));
   }
 
   const ui = () => STORY.ui[save.lang];
   const tr = (pair) => (pair ? pair[save.lang] : "");
-  const sfx = (name, arg) => AUDIO.play(name, arg);
   const st = () => save.story;
+  const sfx = (name, arg) => AUDIO.play(name, arg);
+
+  const SYS_REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const reduced = () => save.motion === "less" || (save.motion == null && SYS_REDUCED);
 
   /* ------------------------------------------------------------------
-   * Canvas
+   * State that is not saved
    * ------------------------------------------------------------------ */
-  const stage = $("stage");
-  const sctx = stage.getContext("2d");
-  const titleCanvas = $("titleCanvas");
-  const tctx = titleCanvas.getContext("2d");
-  const portrait = $("portrait");
-  const pctx = portrait.getContext("2d");
-  [sctx, tctx, pctx].forEach((c) => { c.imageSmoothingEnabled = false; });
-
-  /* screen: title | game | reward | secret */
-  let screen = "title";
+  let screen = "title";            // title | game
+  let modal = null;                // null | menu | protocol | reward
   let rewardFrom = "game";
-  let displayRoom = null;
-  let curView = {}, curPoses = {}, curKind = null, curInteract = null, curSpeaker = null;
-  let hover = null, focusObj = null, drag = null;
-  let secretShown = 0, secretTimer = null;
-  let lastKeyboard = false;
-  /* True once the player's last key was a game key (a number, an arrow,
-   * U, or Enter/Space acting on the dialogue). Then new buttons take the
-   * focus even from a top-bar control, so the next Enter continues the
-   * story instead of, say, flipping the language back. */
-  let gameKey = false;
-
-  /* Short animations, keyed by name: { start, dur }. A reload starts
-   * with none, so everything shows its finished state. */
-  const fx = {};
+  let stage = null;
+  let cur = null;                  // LOGIC.current(st())
   let clock = 0;
-  const FX_DUR = { print: 1.2, paper: 0.5, erase: 1.4, fold: 0.8, copies: 1.2, slide: 1.0, spark: 0.9,
-                   card: 0.8, restore: 1.0, inspect: 1.4, secret: 2.0 };
-  function startFx(name, extra) { if (!REDUCED) fx[name] = Object.assign({ start: clock, dur: FX_DUR[name] || 1 }, extra || {}); }
-  function fxProgress() {
-    const out = {};
-    Object.keys(fx).forEach((k) => {
-      const p = (clock - fx[k].start) / fx[k].dur;
-      if (p >= 1) { delete fx[k]; return; }
-      out[k] = k === "inspect" ? { id: fx[k].id, p: p } : p;
-    });
+  let showAll = false;
+  let hoverId = null, focusId = null;
+  let remarks = [];                // what was last said on the open board
+  let lastKeyboard = false, gameKey = false;
+  let stageCss = 1, stageCrop = { x: 0, y: 0 };
+
+  /* ------------------------------------------------------------------
+   * Pixel buffers on canvases
+   * ------------------------------------------------------------------ */
+  function blit(canvas, w, h, data, bg) {
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(w, h);
+    const out = new Uint32Array(img.data.buffer);
+    for (let i = 0; i < data.length; i++) out[i] = data[i] === 255 ? (bg == null ? 0 : PAL[bg]) : PAL[data[i]];
+    ctx.putImageData(img, 0, 0);
+  }
+
+  /** Size a pixel canvas so that one of its pixels is a whole number of device pixels. */
+  function fitCanvas(canvas, w, h, availW, availH, maxScale) {
+    const dpr = window.devicePixelRatio || 1;
+    let s = Math.floor(Math.min((availW * dpr) / w, (availH * dpr) / h));
+    s = Math.max(1, Math.min(s, Math.round((maxScale || 8) * dpr)));
+    const css = s / dpr;
+    canvas.style.width = (w * css) + "px";
+    canvas.style.height = (h * css) + "px";
+    return css;
+  }
+
+  const sprites = { r3mi: null, vtgm: null };
+  const sprite = (who) => sprites[who] || (sprites[who] = ACTORS[who]());
+
+  function drawPortrait(canvas, who, mood) {
+    let data, bg = C.S2;
+    if (who === "r3mi" || who === "vtgm") {
+      const S = sprite(who);
+      data = S.portraits[mood] || S.portraits.neutral;
+      bg = who === "r3mi" ? C.G0 : C.BR0;
+    } else if (who === "log") {
+      const lit = LOGIC.lightStage(st()) >= 3;
+      data = BOARDS.logPortrait(lit, reduced() || Math.floor(clock * 2) % 2 === 0).d;
+      bg = C.S1;
+    } else {
+      /* a stage direction: a sheet of paper */
+      const b = BOARDS.buf(32, 32, 255);
+      for (let y = 6; y < 27; y++) for (let x = 8; x < 24; x++) b.d[y * 32 + x] = C.WHITE;
+      for (let i = 0; i < 5; i++) for (let x = 11; x < 21 - (i % 3) * 3; x++) b.d[(10 + i * 3) * 32 + x] = C.S8;
+      data = b.d; bg = C.S2;
+    }
+    blit(canvas, 32, 32, data, bg);
+  }
+
+  /* ------------------------------------------------------------------
+   * The stage
+   * ------------------------------------------------------------------ */
+  function ensureStage() {
+    if (stage) return stage;
+    stage = STAGE.create($("stage"));
+    stage.prebake((fn) => setTimeout(fn, 180));
+    return stage;
+  }
+
+  let faceCache = {}, faceCount = 0;
+  function cached(key, make) {
+    if (faceCache[key]) return faceCache[key];
+    if (++faceCount > 240) { faceCache = {}; faceCount = 1; }
+    return (faceCache[key] = make());
+  }
+
+  /** The small twins of the boards on the walls, as they are right now. */
+  function faces() {
+    const s = st(), F = stage.faces, out = {};
+    const P = PUZZLES;
+    /* the LOG's screen: live numbers while a measurement runs */
+    let rows = (STORY.crt[s.crt] || STORY.crt.idle).slice();
+    const live = (id) => { const b = s.boards[id]; return b.st && b.round === 1 ? P.get(id).view(b.st) : null; };
+    if (s.crt === "m1") { const v = live("kabel"); if (v) rows[2] = String(v.count); }
+    if (s.crt === "m3") { const v = live("weg"); if (v) rows[2] = String(v.left); }
+    const talking = cur && cur.kind === "line" && cur.line.who === "log";
+    const cursor = talking && (reduced() || Math.floor(clock * 3) % 2 === 0);
+    out.crt = cached("crt:" + rows.join("|") + ":" + (cursor ? 1 : 0), () => BOARDS.crtFace(F.crt.w, F.crt.h, rows, cursor));
+
+    const past = (id) => s.beat > STORY.beats.findIndex((x) => x.puzzle === id);
+    /* patch panel */
+    {
+      const b = s.boards.kabel;
+      const r = past("kabel") ? 1 : (b.st ? b.round : 1);
+      const at = past("kabel") ? P.kabel.goal(1) : (b.st ? b.st.at : P.kabel.rounds[1].start);
+      out.panel = cached("panel:" + r + ":" + at.join(","), () => BOARDS.panelFace(F.panel.w, F.panel.h, r, at));
+    }
+    /* chart */
+    {
+      const b = s.boards.baum;
+      const R = P.baum.rounds[1];
+      let ja = R.start, r = 1;
+      if (past("baum")) { ja = {}; R.nodes.forEach((n) => { ja[n.id] = n.yes; }); }
+      else if (b.st && b.round === 1) ja = b.st.ja;
+      out.chart = cached("chart:" + r + ":" + Object.keys(ja).map((k) => ja[k]).join(""), () => BOARDS.chartFace(F.chart.w, F.chart.h, r, ja));
+    }
+    /* site plan */
+    {
+      const b = s.boards.weg;
+      let trail = [];
+      if (past("weg")) trail = fullWalk();
+      else if (b.st && b.round === 1) trail = b.st.trail;
+      out.map = cached("map:" + trail.join(">"), () => BOARDS.mapFace(F.map.w, F.map.h, 1, trail));
+    }
     return out;
   }
 
-  function trayState() {
+  let walkCache = null;
+  /** One complete round, for the plan on the wall once the measurement is done. */
+  function fullWalk() {
+    if (walkCache) return walkCache;
+    const w = PUZZLES.weg, s = w.fresh(1);
+    let n, guard = 0;
+    while ((n = w.nextStep(s)) && guard++ < 40) w.act(s, { t: "go", node: n });
+    return (walkCache = s.trail.slice());
+  }
+
+  function hotList() {
+    if (!cur || cur.kind !== "room" || modal) return [];
+    return LOGIC.hot(st());
+  }
+
+  function pushView() {
+    if (!stage) return;
     const s = st();
-    if (s.finished) return "done";
-    if (curView.tray) return curView.tray;
-    return s.records[1] ? "blink" : "idle";
-  }
-
-  function buildVM() {
-    return {
-      room: screen === "secret" ? "secret" : (displayRoom || "archive"),
-      t: clock,
-      view: curView,
-      story: st(),
-      lang: save.lang,
-      ui: ui(),
-      poses: curPoses,
-      speaker: curSpeaker,
-      typing: typing,
-      fx: fxProgress(),
-      interact: curInteract,
-      hover: hover,
-      focusObj: focusObj,
-      drag: drag,
-      reduced: REDUCED,
-      trayState: trayState(),
-      secretShown: secretShown
-    };
+    const line = cur && cur.kind === "line" ? cur.line : null;
+    stage.set({
+      light: LOGIC.lightStage(s), dist: s.dist, act: s.act,
+      speaker: line ? line.who : null, talking: typing,
+      faces: faces(), hot: hotList(), focus: focusId || hoverId, showAll: showAll,
+      reduced: reduced(), tea: s.tea, room: !!cur && cur.kind === "room" && !modal
+    });
   }
 
   /* ------------------------------------------------------------------
-   * Portrait
+   * Layout: whole device pixels per game pixel, whatever the screen
    * ------------------------------------------------------------------ */
-  function drawPortrait(time) {
-    const who = curSpeaker || "anlage";
-    const c = STORY.cast[who] || STORY.cast.anlage;
-    const w = portrait.width, h = portrait.height;
-    pctx.clearRect(0, 0, w, h);
-    const bg = c.host ? (c.host === "r3mi" ? "#123021" : "#33161a") : c.note ? "#f1e3c4" : "#102231";
-    ART.rect(pctx, 0, 0, w, h, bg);
-    if (c.host) {
-      const pose = (curPoses[c.host] || "neutral/idle").split("/");
-      HOSTS.set(c.host, pose[0], pose[1]);
-      const sz = HOSTS.size(c.host);
-      HOSTS.draw(pctx, c.host, Math.round((w - sz.w * 2) / 2) + 2, h - 2, 2, { t: time, talking: typing });
+  function layout() {
+    const wide = window.innerWidth >= 860 || window.innerWidth > window.innerHeight * 1.15;
+    document.body.classList.toggle("wide", wide);
+    if (screen === "title") {
+      const card = document.querySelector(".title-card");
+      const w = Math.min(card.clientWidth || window.innerWidth, wide ? Math.max(320, window.innerWidth * 0.5) : 720);
+      fitCanvas($("titleCanvas"), 320, 180, w, wide ? window.innerHeight - 32 : window.innerHeight * 0.5, 4);
       return;
     }
-    if (c.note) {
-      ART.rect(pctx, 10, 14, 28, 40, "#fffaf0");
-      for (let i = 0; i < 6; i++) ART.rect(pctx, 14, 20 + i * 5, 18 - (i % 3) * 4, 1, "#b9a98a");
-      ART.rect(pctx, 28, 44, 7, 7, "#e0473f");
-      return;
-    }
-    const cx = w / 2, cy = h / 2;
-    for (let a = 0; a < 360; a += 6) {
-      const r = a * Math.PI / 180;
-      ART.rect(pctx, cx + Math.cos(r) * 15, cy + Math.sin(r) * 15, 1, 1, "#2a5a80");
-    }
-    const ang = -Math.PI / 2 + (REDUCED ? 0.3 : Math.sin(time * 1.1) * 0.9);
-    for (let i = 0; i < 13; i++) ART.rect(pctx, cx + Math.cos(ang) * i, cy + Math.sin(ang) * i, 1, 1, "#69d6ff");
-    ART.rect(pctx, cx - 2, cy - 2, 4, 4, "#9ae8ff");
+    if (!stage) return;
+    const play = $("play");
+    const dpr = window.devicePixelRatio || 1;
+    const goalH = $("goal").offsetHeight || 40;
+    const availW = wide ? Math.max(200, play.clientWidth - Math.max(300, Math.min(460, play.clientWidth * 0.36))) : play.clientWidth;
+    const availH = wide ? play.clientHeight - goalH - 8 : Math.max(170, play.clientHeight - goalH - 200);
+    /* the outer few pixels of the room are wall edge: give them up if that buys a larger scale */
+    let best = null;
+    [[0, 0], [6, 0], [0, 4], [6, 4]].forEach(([cx, cy]) => {
+      const vw = stage.w - 2 * cx, vh = stage.h - 2 * cy;
+      const s = Math.floor(Math.min((availW * dpr) / vw, (availH * dpr) / vh));
+      if (!best || s > best.s) best = { s: s, cx: cx, cy: cy, vw: vw, vh: vh };
+    });
+    const s = Math.max(1, best.s);
+    stageCss = s / dpr;
+    stageCrop = { x: best.cx, y: best.cy };
+    const frame = $("stageFrame"), cv = $("stage");
+    frame.style.width = (best.vw * stageCss) + "px";
+    frame.style.height = (best.vh * stageCss) + "px";
+    cv.style.width = (stage.w * stageCss) + "px";
+    cv.style.height = (stage.h * stageCss) + "px";
+    cv.style.left = (-best.cx * stageCss) + "px";
+    cv.style.top = (-best.cy * stageCss) + "px";
+    $("goal").style.maxWidth = wide ? (best.vw * stageCss) + "px" : "";
+    placeHot();
+    layoutCard();
+    if (st().open) layoutBoard();
   }
 
   /* ------------------------------------------------------------------
-   * Loop
+   * Things in the room: real buttons over the picture
    * ------------------------------------------------------------------ */
-  let lastTs = 0;
-  let showingTitle = true, titlePhase = "boot", titleClock = 0;
+  function nameOf(id) { return ui().names[id] || id; }
 
-  function loop(ts) {
-    const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
-    lastTs = ts;
-    clock += dt;
-    SCENES.update(dt);
-    if (showingTitle) { titleClock += dt; renderTitle(); }
-    else {
-      SCENES.render(sctx, buildVM());
-      drawPortrait(clock);
-    }
-    tickTypewriter(dt);
-    requestAnimationFrame(loop);
+  function buildHot() {
+    const layer = $("hotLayer");
+    const list = hotList();
+    const key = list.map((h) => h.id + (h.target ? "!" : "") + (h.fresh ? "*" : "")).join(",") + "|" + save.lang;
+    layer.classList.toggle("show-all", showAll);
+    if (layer.dataset.key === key) { placeHot(); return; }
+    layer.dataset.key = key;
+    layer.replaceChildren();
+    /* the thing that moves the story on comes first for the keyboard */
+    list.slice().sort((a, b) => (b.target ? 1 : 0) - (a.target ? 1 : 0)).forEach((h) => {
+      const b = el("button", "hot" + (h.target ? " target" : "") + (h.fresh ? " fresh" : ""));
+      b.type = "button";
+      b.dataset.id = h.id;
+      b.setAttribute("aria-label", nameOf(h.id) + (h.target ? " (" + ui().goal.toLowerCase() + ")" : ""));
+      b.appendChild(el("span", "hot-label", nameOf(h.id)));
+      b.addEventListener("click", () => tapThing(h.id));
+      b.addEventListener("focus", () => { focusId = h.id; pushView(); placeHot(); });
+      b.addEventListener("blur", () => { if (focusId === h.id) { focusId = null; pushView(); placeHot(); } });
+      layer.appendChild(b);
+    });
+    placeHot();
   }
 
-  function renderTitle() {
-    const u = ui();
-    if (titlePhase === "boot") {
-      if (LOGO.boot(tctx, u.bootLines, titleClock)) { titlePhase = "logo"; titleClock = 0; sfx("boot"); }
-      return;
-    }
-    SCENES.title(tctx, clock, REDUCED);
-    const p = titlePhase === "logo" ? Math.min(1, titleClock / 1.1) : 1;
-    LOGO.draw(tctx, ART.VIEW_W / 2, 46, clock, p, u);
-    const reveal = titlePhase === "logo" ? Math.max(0, (titleClock - 0.7) / 0.8) : 1;
-    if (reveal > 0) {
-      tctx.save();
-      tctx.globalAlpha = Math.min(1, reveal);
-      const lift = Math.round((1 - Math.min(1, reveal)) * 14);
-      HOSTS.set("r3mi", "happy", "idle");
-      HOSTS.set("vtgm", "neutral", "idle");
-      HOSTS.draw(tctx, "r3mi", 30, 182 + lift, 2, { t: clock });
-      HOSTS.draw(tctx, "vtgm", 236, 182 + lift, 2, { t: clock });
-      tctx.restore();
-    }
-    if (titlePhase === "logo" && titleClock > 1.5) skipTitleIntro();
+  function placeHot() {
+    if (!stage) return;
+    const layer = $("hotLayer");
+    const fw = parseFloat($("stageFrame").style.width) || 0;
+    Array.prototype.forEach.call(layer.children, (b) => {
+      const r = stage.rect(b.dataset.id);
+      if (!r) return;
+      const x = (r.x - stageCrop.x) * stageCss, y = (r.y - stageCrop.y) * stageCss;
+      b.style.left = x + "px"; b.style.top = y + "px";
+      b.style.width = Math.max(8, r.w * stageCss) + "px"; b.style.height = Math.max(8, r.h * stageCss) + "px";
+      b.classList.toggle("on", b.dataset.id === (focusId || hoverId));
+      /* keep the name inside the picture */
+      b.classList.toggle("flip", x + r.w * stageCss / 2 > fw * 0.68);
+    });
   }
 
-  function skipTitleIntro() {
-    if (titlePhase === "ready") return;
-    titlePhase = "ready";
-    titleClock = 3;
-    $("titleScreen").classList.add("ready");
+  function stagePoint(e) {
+    const r = $("stage").getBoundingClientRect();
+    return { x: (e.clientX - r.left) / stageCss, y: (e.clientY - r.top) / stageCss };
+  }
+
+  function tapThing(id) {
+    if (!cur || cur.kind !== "room" || modal) return;
+    const before = st().open;
+    if (!LOGIC.tap(st(), id)) return;
+    sfx("blip");
+    hoverId = null;
+    if (st().open && st().open !== before) openBoardFx();
+    persist();
+    render();
   }
 
   /* ------------------------------------------------------------------
    * Typewriter
    * ------------------------------------------------------------------ */
-  let fullText = "", shown = 0, typing = false, onTypeDone = null, typeTick = 0, shownKey = null;
+  let fullText = "", shown = 0, typing = false, typeTick = 0, shownKey = null, typeSpeed = 48;
 
-  function say(key, text, sub, done, instant) {
+  function say(key, text, sub, speed) {
     const again = key === shownKey;
     shownKey = key;
     fullText = text;
-    typing = !REDUCED && !again && !instant;
+    typeSpeed = speed || 48;
+    typing = !reduced() && !again;
     shown = typing ? 0 : text.length;
-    onTypeDone = done || null;
-    $("dialogueText").textContent = typing ? "" : text;
-    $("dialogueSub").textContent = sub || "";
-    $("dialogueSub").hidden = !sub;
-    $("srLive").textContent = ($("speaker").textContent || "") + ": " + text + (sub ? " — " + sub : "");
-    $("skipBtn").hidden = !typing;
+    $("lineText").textContent = typing ? "" : text;
+    $("lineSub").textContent = sub || "";
+    $("lineSub").hidden = !sub;
     if (!typing) finishTyping(true);
   }
 
   function tickTypewriter(dt) {
     if (!typing) return;
     const before = Math.floor(shown);
-    shown = Math.min(fullText.length, shown + dt * 60);
+    shown = Math.min(fullText.length, shown + dt * typeSpeed);
     const now = Math.floor(shown);
     if (now !== before) {
-      $("dialogueText").textContent = fullText.slice(0, now);
+      $("lineText").textContent = fullText.slice(0, now);
       typeTick += now - before;
       if (typeTick >= 3) { typeTick = 0; sfx("type"); }
     }
@@ -229,412 +333,579 @@
     if (!typing && !force) return;
     typing = false;
     shown = fullText.length;
-    $("dialogueText").textContent = fullText;
-    $("skipBtn").hidden = true;
-    if (onTypeDone) { const f = onTypeDone; onTypeDone = null; f(); }
+    $("lineText").textContent = fullText;
+    const n = $("choices").querySelector("[data-primary]");
+    if (n) n.classList.remove("waiting");
+    pushView();
   }
 
   /* ------------------------------------------------------------------
-   * Buttons
+   * Buttons under the text
    * ------------------------------------------------------------------ */
-  /* Buttons only accept clicks a moment after they appear, so the tap
-   * that finished a line can never also pick what comes next. */
-  let guardUntil = 0;
+  /* Buttons only take pointer clicks a moment after they appear, so the
+   * tap that finished a line can never also pick what comes next. */
+  let guardUntil = 0, armedFor = null;
   const box = () => $("choices");
 
-  function clearChoices() { box().replaceChildren(); delete box().dataset.secret; $("prompt").hidden = true; $("status").textContent = ""; }
+  function clearChoices() { box().replaceChildren(); $("prompt").hidden = true; $("things").hidden = true; $("things").replaceChildren(); }
 
-  function addChoice(label, sub, onClick, o) {
+  function addChoice(label, onClick, o) {
     const opts = o || {};
-    const b = document.createElement("button");
+    const b = el("button", "choice" + (opts.cls ? " " + opts.cls : ""));
     b.type = "button";
-    b.className = "choice" + (opts.cls ? " " + opts.cls : "");
     if (opts.key != null) {
       b.dataset.key = String(opts.key);
-      const k = document.createElement("span");
-      k.className = "key";
-      k.textContent = opts.keyLabel || opts.key;
+      const k = el("span", "key", String(opts.key));
       k.setAttribute("aria-hidden", "true");
       b.appendChild(k);
     }
-    const body = document.createElement("span");
-    body.className = "label";
-    body.appendChild(document.createTextNode(label));
-    if (sub) {
-      const s = document.createElement("span");
-      s.className = "sub";
-      s.textContent = sub;
-      body.appendChild(s);
-    }
-    b.appendChild(body);
-    if (opts.aria) b.setAttribute("aria-label", opts.aria);
-    if (opts.pressed != null) b.setAttribute("aria-pressed", String(!!opts.pressed));
+    b.appendChild(el("span", "label", label));
     if (opts.primary) b.dataset.primary = "1";
-    if (opts.disabled) b.disabled = true;
+    if (opts.pressed != null) b.setAttribute("aria-pressed", String(!!opts.pressed));
     b.addEventListener("click", (e) => {
-      /* Only pointer clicks (detail > 0) can be the tail of the tap that
-       * finished a line; keys are handled before they get here. */
       if (e.detail > 0 && performance.now() < guardUntil) { e.preventDefault(); return; }
-      sfx("select");
       onClick();
     });
-    (opts.into || box()).appendChild(b);
+    box().appendChild(b);
     return b;
   }
 
-  function row(cls) {
-    const d = document.createElement("div");
-    d.className = "choice-row " + (cls || "");
-    box().appendChild(d);
-    return d;
-  }
-
-  /* `ctx` names what the buttons are for. The guard only re-arms when
-   * that changes, so pressing keys quickly inside one interaction (pick
-   * a stamp, then Enter) is never swallowed. */
-  let armedFor = null;
   function armChoices(ctx) {
     if (ctx == null || ctx !== armedFor) guardUntil = performance.now() + 220;
     armedFor = ctx == null ? null : ctx;
-    if (lastKeyboard) {
+    if (lastKeyboard && !modal && !st().open) {
       const a = document.activeElement;
       if (box().contains(a)) return;
-      if (!a || a === document.body || !document.contains(a) || !a.offsetParent || gameKey) {
-        const p = box().querySelector("[data-primary]:not([disabled])") || box().querySelector("button:not([disabled])");
-        if (p) p.focus({ preventScroll: true });
-      }
+      if (!a || a === document.body || !document.contains(a) || !a.offsetParent || gameKey) focusPrimary();
     }
   }
 
-  /* After a game shortcut key, Enter should act on the game's buttons,
-   * not on whatever top-bar control happened to keep focus. */
   function focusPrimary() {
     if (box().contains(document.activeElement)) return;
     const p = box().querySelector("[data-primary]:not([disabled])") || box().querySelector("button:not([disabled])");
-    /* No buttons yet (a line is typing): hold focus on the dialogue so
-     * the next Enter finishes the line rather than pressing a top-bar
-     * button; armChoices moves it on to the buttons when they appear. */
-    (p || $("dialogueBox")).focus({ preventScroll: true });
+    (p || $("dialogue")).focus({ preventScroll: true });
   }
 
   /* ------------------------------------------------------------------
-   * Rendering the story position
+   * What a line says, in which language
    * ------------------------------------------------------------------ */
-  let lastCueKey = null;
-
-  function lineKey(s) {
-    return s.aside ? "A:" + s.scene + ":" + s.aside.key + ":" + s.aside.i : "L:" + s.scene + ":" + s.i;
+  function fill(text) {
+    const r = LOGIC.redCount(st());
+    const n = (v) => (save.lang === "de" ? String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ".") : String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ","));
+    return text.replace("{n}", n(r.n)).replace("{m}", n(r.m));
   }
 
+  /** { main, sub, mainLang, subLang, plain }: the two units keep their own language. */
   function spoken(line) {
     const c = STORY.cast[line.who];
-    if (c && c.speaks) {
-      const main = line.text[c.speaks];
-      const sub = save.lang !== c.speaks ? line.text[save.lang] : null;
-      return { main: main, sub: sub };
+    const L = save.lang;
+    if (c.speaks && c.speaks !== L) {
+      return { main: fill(line.text[c.speaks]), sub: fill(line.text[L]), mainLang: c.speaks, subLang: L, plain: fill(line.text[L]) };
     }
-    return { main: line.text[save.lang], sub: null };
+    return { main: fill(line.text[c.speaks || L]), sub: null, mainLang: c.speaks || L, subLang: null, plain: fill(line.text[L]) };
   }
 
-  function cue(line, key) {
-    if (key === lastCueKey) return;
-    lastCueKey = key;
-    if (line.view && line.view.slide) startFx("slide");
-    if (line.view && line.view.paper && !curViewBefore.paper) startFx("paper");
-    switch (line.cue) {
-      case "printer": startFx("print"); sfx("printer"); break;
-      case "paper": sfx("paper"); break;
-      case "erase": startFx("erase"); sfx("erase"); break;
-      case "fold": startFx("fold"); sfx("fold"); break;
-      case "stamp": sfx("stamp"); break;
-      case "relay": sfx("relay"); break;
-      case "file": sfx("file"); break;
-      case "card": startFx("card"); sfx("card"); break;
-      case "copies": startFx("copies"); sfx("printer"); break;
-      case "creak": sfx("creak"); break;
-      case "drip": sfx("drip"); break;
-      case "unlock": sfx("unlock"); SCENES.flash("#fff4cf", 0.4); break;
-      case "spark": {
-        startFx("spark"); sfx("spark");
-        const s = st().stamps;
-        if (s && s.a && !REDUCED) {
-          SCENES.burst(SCENES.seamX(s.a.x), SCENES.contactY(s.a.y) - 1, 16, "#ffd5c2");
-          SCENES.flash("#ffffff", 0.35);
-        }
-        break;
-      }
-    }
+  const CUES = { boot: "boot", ok: "ok", nope: "nope", relay: "relay", slide: "slide", paper: "paper", unlock: "neon", stamp: "stamp",
+    whoosh: "whoosh", spark: "spark", card: "card", final: "motif" };
+  let lastFxKey = null;
+
+  function lineEffects(line, key) {
+    if (key === lastFxKey) return;
+    lastFxKey = key;
+    if (line.cue && CUES[line.cue]) sfx(CUES[line.cue]);
+    if (line.fx === "tea" || line.fx === "spark") stage.fx(line.fx);
   }
 
-  let curViewBefore = {};
+  /* ------------------------------------------------------------------
+   * Rendering
+   * ------------------------------------------------------------------ */
+  function setSpeaker(who, mood, label) {
+    const c = STORY.cast[who] || STORY.cast.note;
+    const name = label != null ? label : tr(c.name);
+    $("speaker").textContent = name;
+    $("speaker").style.color = c.tint;
+    $("speaker").hidden = !name;
+    $("portrait").dataset.who = who;
+    $("portrait").dataset.mood = mood || "";
+    drawPortrait($("portrait"), who, mood);
+    $("dialogue").dataset.who = who;
+  }
 
-  function setRoom(room) {
-    if (displayRoom === room) return;
-    if (displayRoom == null || REDUCED || screen !== "game") { displayRoom = room; return; }
-    SCENES.beginTransition(() => { displayRoom = room; });
+  function musicFor() {
+    if (screen === "title") return "title";
+    const s = st();
+    if (s.finished) return "final";
+    return LOGIC.chapter(s) >= 4 ? "form" : "archive";
   }
 
   function render() {
+    const u = ui();
     applyStaticText();
-    if (screen === "reward") { renderReward(); return; }
-    if (screen === "secret") { renderSecret(); return; }
-    $("reward").hidden = true;
-    $("dialogueBox").hidden = false;
-
+    if (screen === "title") return;
     const s = st();
-    const cur = LOGIC.current(s);
-    const sc = STORY.scenes[s.scene];
-    curViewBefore = curView;
-    curView = LOGIC.viewAt(s);
-    curPoses = LOGIC.posesAt(s);
-    curKind = cur.kind;
-    curInteract = cur.kind === "interact" ? cur.name : null;
-    /* While stamps can be dragged, a finger on the stage must not scroll. */
-    stage.classList.toggle("grab", curInteract === "stamps");
-    setRoom(sc.room);
-    AUDIO.music(sc.music);
-    updateChapterTag(sc);
-    updateFile();
-    persist();
+    cur = LOGIC.current(s);
+    AUDIO.music(musicFor());
 
-    if (cur.kind === "end") { screen = "reward"; rewardFrom = "game"; render(); return; }
+    const narrow = window.innerWidth < 560;
+    $("hudStatus").textContent = s.finished ? (narrow ? u.statusFreeShort : u.statusFree) : (narrow ? u.statusShort(s.dist) : u.status(s.dist));
+    $("coordsBtn").hidden = !PROGRESS.canReveal(save);
+    $("chapterTag").textContent = u.chapter[LOGIC.chapter(s)] || "";
+
+    /* the goal line */
+    const g = LOGIC.goal(s);
+    const showGoal = !!g && (cur.kind === "room" || cur.kind === "board");
+    $("goalTag").textContent = u.goal;
+    $("goalText").textContent = g ? tr(g) : "";
+    $("goal").classList.toggle("quiet", !showGoal);
 
     clearChoices();
-    if (cur.kind === "line") {
-      const line = cur.line;
-      const c = STORY.cast[line.who];
-      curSpeaker = line.who;
-      $("speaker").textContent = tr(c.name);
-      $("speaker").style.color = c.tint;
-      $("dialogueBox").classList.toggle("is-note", !!c.note);
-      const key = lineKey(s);
-      cue(line, key);
-      const t = spoken(line);
-      $("hint").textContent = ui().hint;
-      say(key, t.main, t.sub, () => {
-        clearChoices();
-        addChoice(ui().next, null, next, { key: "↵", primary: true, cls: "next" });
-        armChoices(key);
-      });
-      return;
-    }
+    $("hint").textContent = "";
+    $("dialogue").classList.remove("room");
+    $("stage").setAttribute("aria-label", u.stageLabel);
 
-    /* choices and interactions: no line on screen, the prompt speaks */
-    curSpeaker = null;
+    if (cur.kind === "line") renderLine();
+    else if (cur.kind === "choice") renderChoice();
+    else renderRoom();
+
+    renderCard();
+    renderBoardPanel();
+    renderModal();
+    pushView();
+    buildHot();
+    const anyPanel = !!(modal || s.open);
+    $("play").inert = anyPanel;
+    document.querySelector(".hud").inert = anyPanel;
+  }
+
+  function renderLine() {
+    const u = ui(), line = cur.line, key = cur.key + ":" + save.lang;
+    const sp = spoken(line);
+    setSpeaker(line.who, line.mood);
+    $("lineText").lang = sp.mainLang;
+    $("lineSub").lang = sp.subLang || save.lang;
+    $("lineText").classList.toggle("caps", line.who === "log");
+    $("lineText").classList.toggle("note", line.who === "note");
+    say(key, sp.main, sp.sub, line.who === "log" ? 70 : 46);
+    $("srLive").textContent = (tr(STORY.cast[line.who].name) ? tr(STORY.cast[line.who].name) + ": " : "") + sp.plain;
+    lineEffects(line, cur.key);
+    const b = addChoice(u.next, next, { primary: true, cls: "next" });
+    if (typing) b.classList.add("waiting");
+    $("hint").textContent = lastKeyboard ? u.hintKeys : u.hintTouch;
+    armChoices("line");
+  }
+
+  function renderChoice() {
+    const ch = cur.choice;
+    shownKey = null;
+    setSpeaker("note", null, ui().say);
+    $("lineText").classList.remove("caps");
+    $("lineText").classList.add("note");
+    $("lineText").lang = save.lang;
+    $("lineText").textContent = tr(ch.prompt);
+    $("lineSub").hidden = true;
     typing = false;
-    $("skipBtn").hidden = true;
-    if (cur.kind === "choice") renderChoice(cur.choice);
-    else renderInteraction(cur.name);
-    armChoices(cur.kind + ":" + s.scene + ":" + (cur.name || ""));
+    $("srLive").textContent = tr(ch.prompt);
+    ch.options.forEach((o, i) => addChoice(tr(o.label), () => choose(o.id), { key: i + 1, primary: i === 0 }));
+    armChoices("choice:" + ch.choice + ":" + st().beat);
   }
 
-  function promptText(text) {
-    $("speaker").textContent = tr(STORY.cast.note.name);
-    $("speaker").style.color = STORY.cast.note.tint;
-    $("dialogueBox").classList.add("is-note");
-    curSpeaker = "note";
-    say("P:" + st().scene + ":" + text, text, null, null, true);
+  function renderRoom() {
+    const u = ui(), s = st();
+    shownKey = null;
+    typing = false;
+    $("dialogue").classList.add("room");
+    setSpeaker("log", null, u.roomTitle);
+    $("lineText").classList.remove("caps", "note");
+    $("lineText").lang = save.lang;
+    $("lineText").textContent = cur.free ? u.roomFree : u.roomText;
+    $("lineSub").hidden = true;
+    $("srLive").textContent = (cur.goal ? tr(cur.goal) + " " : "") + u.roomText;
+    if (cur.target) {
+      const beat = STORY.beats[s.beat];
+      const label = (beat.puzzle ? u.backTo : u.lookAt) + " " + nameOf(cur.target);
+      addChoice(label, () => tapThing(cur.target), { key: 1, primary: true, cls: "go" });
+    } else if (PROGRESS.canReveal(save)) {
+      addChoice(u.openCoords, () => openReward("game"), { key: 1, primary: true, cls: "go" });
+    }
+    addChoice(showAll ? u.showAllOff : u.showAll, () => { showAll = !showAll; render(); }, { key: 2, pressed: showAll, cls: "quiet" });
+    /* everything in the room by name: nothing has to be found by tapping around */
+    if (showAll) {
+      const things = $("things");
+      things.hidden = false;
+      things.setAttribute("aria-label", u.showAll);
+      things.replaceChildren.apply(things, LOGIC.hot(s).slice().sort((a, b) => (b.target ? 1 : 0) - (a.target ? 1 : 0)).map((h) => {
+        const b = el("button", "chip" + (h.target ? " target" : "") + (h.fresh ? " fresh" : ""), nameOf(h.id));
+        b.type = "button";
+        b.dataset.id = h.id;
+        b.addEventListener("click", () => tapThing(h.id));
+        b.addEventListener("focus", () => { focusId = h.id; pushView(); placeHot(); });
+        b.addEventListener("blur", () => { if (focusId === h.id) { focusId = null; pushView(); placeHot(); } });
+        return b;
+      }));
+    }
+    $("hint").textContent = u.roomHint;
+    armChoices("room:" + s.beat);
   }
 
+  /* ---------------- story steps ---------------- */
   function next() {
     if (typing) { finishTyping(); return; }
-    if (curKind !== "line") return;
+    if (!cur || cur.kind !== "line") return;
     LOGIC.advance(st());
+    sfx("blip");
+    afterStep();
+  }
+
+  function choose(id) {
+    if (!LOGIC.choose(st(), id)) return;
+    sfx("select");
+    afterStep();
+  }
+
+  function afterStep() {
+    const s = st();
+    if (s.finished && !save.everFinished) { persist(); render(); openReward("game"); return; }
+    persist();
     render();
   }
 
-  function renderChoice(choice) {
-    promptText(tr(choice.prompt));
-    choice.options.forEach((o, i) => addChoice(tr(o.label), o.sub ? tr(o.sub) : null, () => {
-      LOGIC.choose(st(), o.id);
-      render();
-    }, { key: i + 1, primary: i === 0 }));
-    $("hint").textContent = ui().hint;
+  /* ------------------------------------------------------------------
+   * The page from the tin, and the photo
+   * ------------------------------------------------------------------ */
+  let cardKind = null, cardBuf = null;
+
+  function renderCard() {
+    const s = st(), u = ui();
+    const kind = s.photo ? "photo" : s.page ? "page" : null;
+    const fig = $("card");
+    fig.hidden = !kind || !!modal;
+    if (!kind) { cardKind = null; return; }
+    if (kind !== cardKind) {
+      cardKind = kind;
+      cardBuf = kind === "photo" ? BOARDS.photo() : BOARDS.page(false, false);
+      BOARDS.toCanvas($("cardCanvas"), cardBuf);
+    }
+    $("cardCanvas").setAttribute("aria-label", kind === "photo" ? u.cardPhotoAlt : u.cardPageAlt);
+    $("cardCaption").textContent = kind === "photo" ? u.cardPhoto : u.cardPage;
+    layoutCard();
   }
 
-  function act(action) {
-    const s = st();
-    const changed = LOGIC.act(s, action);
-    if (action.type === "inspect") startFx("inspect", { id: action.id });
-    if (action.type === "camera" && changed) startFx("restore");
-    if (action.type === "place" || action.type === "auto") sfx("stamp");
-    if (action.type === "step" || action.type === "rewind" || action.type === "mode") sfx("relay");
+  function layoutCard() {
+    if (!cardBuf || $("card").hidden) return;
+    const f = $("stageFrame");
+    fitCanvas($("cardCanvas"), cardBuf.w, cardBuf.h, f.clientWidth * 0.86, f.clientHeight * 0.66, 5);
+  }
+
+  /* ------------------------------------------------------------------
+   * A board
+   * ------------------------------------------------------------------ */
+  let boardKey = null;
+
+  function openBoardFx() {
+    remarks = LOGIC.boardGreet(st());
+    boardKey = null;
+  }
+
+  function remarkRow(line) {
+    const row = el("div", "remark");
+    const c = STORY.cast[line.who];
+    const cv = el("canvas", "remark-face");
+    cv.width = 32; cv.height = 32;
+    cv.setAttribute("aria-hidden", "true");
+    drawPortrait(cv, line.who, line.mood);
+    row.appendChild(cv);
+    const body = el("div", "remark-body");
+    const sp = spoken(line);
+    const name = el("p", "remark-name", tr(c.name));
+    name.style.color = c.tint;
+    body.appendChild(name);
+    const main = el("p", "remark-text" + (line.who === "log" ? " caps" : ""), sp.main);
+    main.lang = sp.mainLang;
+    body.appendChild(main);
+    if (sp.sub) { const sub = el("p", "remark-sub", sp.sub); sub.lang = sp.subLang; body.appendChild(sub); }
+    row.appendChild(body);
+    return row;
+  }
+
+  function renderBoardPanel() {
+    const s = st(), u = ui();
+    const panel = $("boardPanel");
+    const b = LOGIC.board(s);
+    panel.hidden = !b || !!modal;
+    if (!b) { boardKey = null; return; }
+    const T = b.text, R = T.rounds[b.round], L = save.lang, v = b.view;
+    const fresh = boardKey !== b.id + ":" + b.round;
+    if (fresh) {
+      boardKey = b.id + ":" + b.round;
+      if (!remarks.length) remarks = LOGIC.boardGreet(s);
+    }
+
+    $("boardRound").textContent = b.round === 0 ? u.pPractice : u.pReal + " " + (LOGIC.BOARD_IDS.indexOf(b.id) + 1);
+    $("boardRound").classList.toggle("practice", b.round === 0);
+    $("boardTitle").textContent = tr(R.title);
+    $("boardClose").textContent = u.pClose;
+    $("bGoalH").textContent = u.pGoal;
+    $("bGoal").textContent = tr(R.goal);
+    $("bStepsH").textContent = u.pSteps;
+    $("bSteps").replaceChildren.apply($("bSteps"), R.steps.map((t) => el("li", null, tr(t))));
+    $("bLegendH").textContent = u.pLegend;
+    $("bLegend").replaceChildren.apply($("bLegend"), T.legend.map((g) => {
+      const li = el("li");
+      const cv = el("canvas", "legend-icon");
+      cv.setAttribute("aria-hidden", "true");
+      BOARDS.toCanvas(cv, BOARDS.icon(g.icon));
+      li.append(cv, el("span", null, tr(g.text)));
+      return li;
+    }));
+
+    /* help: the stages read so far stay on screen */
+    $("bHelpBox").hidden = b.help === 0;
+    $("bHelpH").textContent = u.pHelpTitle + " " + u.pHelpOf(b.help);
+    $("bHelp").replaceChildren.apply($("bHelp"), R.help.slice(0, b.help).map((t) => el("li", null, tr(t))));
+    $("boardHelp").textContent = b.help >= 3 ? u.pHelpNone : u.pHelp + " · " + u.pHelpOf(b.help);
+    $("boardHelp").disabled = b.help >= 3 || b.done;
+    $("boardUndo").textContent = u.pUndo;
+    $("boardUndo").disabled = !v.canUndo || b.done;
+    $("boardReset").textContent = u.pReset;
+    $("boardReset").disabled = !v.canUndo || b.done;
+    $("boardNext").hidden = !b.done;
+    $("boardNext").textContent = b.round === 0 ? u.pNext : u.pDone;
+
+    /* what is right and what is wrong, right now */
+    const lines = b.done ? [{ tone: "good", text: u.pSolved }].concat(T.status(L, v, T).filter((x) => x.tone === "good" && x.text !== u.pSolved))
+                         : T.status(L, v, T);
+    $("boardStatus").replaceChildren.apply($("boardStatus"), lines.map((x) => {
+      const li = el("li", x.tone, x.text);
+      if (x.tone !== "info") li.appendChild(el("span", "sr-only", " (" + (x.tone === "good" ? u.right2 : u.wrong2) + ")"));
+      return li;
+    }));
+
+    /* the chart: every question in full, and the answers of whoever was sent */
+    const extra = $("bExtraBox");
+    extra.hidden = b.id !== "baum";
+    if (b.id === "baum") {
+      const run = v.sent ? v.runs.find((r) => r.subject === v.sent) : null;
+      $("bExtraH").textContent = run ? u.pWayOf(T.subjects[run.subject][L]) : u.pQuestions;
+      $("bExtra").replaceChildren.apply($("bExtra"), v.round.nodes.map((n) => {
+        const li = el("li");
+        li.appendChild(el("span", "q", T.questions[n.key][L]));
+        const step = run && run.path.find((p) => p.node === n.id);
+        if (step) {
+          const a = el("span", "a " + (step.answer ? "yes" : "no"), (step.answer ? T.ja[L] : T.nein[L]) + " → " +
+            (step.side === "L" ? u.left : u.right));
+          li.appendChild(a);
+        }
+        return li;
+      }));
+      if (run) $("bExtra").appendChild(el("li", "end " + (run.ok ? "good" : "bad"),
+        u.pArrives(T.subjects[run.subject][L], T.leaves[run.leaf][L]) + " (" + (run.ok ? u.right2 : u.wrong2) + ")"));
+    }
+
+    /* what was just said */
+    const said = b.done ? R.solved : remarks;
+    $("boardRemarks").replaceChildren.apply($("boardRemarks"), (said || []).map(remarkRow));
+
+    /* the board itself */
+    const hint = BOARDS.hintFor(b.id, b);
+    const pic = BOARDS.draw(b.id, b, { lang: L, hint: hint });
+    const cv = $("boardCanvas");
+    BOARDS.toCanvas(cv, pic);
+    cv.setAttribute("aria-label", tr(T.name) + ". " + lines.map((x) => x.text).join(" "));
+    cv.dataset.w = pic.w; cv.dataset.h = pic.h;
+    const layer = $("boardTargets");
+    const keep = document.activeElement && layer.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    layer.replaceChildren.apply(layer, BOARDS.targets(b.id, b, L).map((t) => {
+      const btn = el("button", "target" + (t.pressed ? " pressed" : "") + (t.current ? " current" : ""));
+      btn.type = "button";
+      btn.dataset.key = t.key;
+      btn.setAttribute("aria-label", t.label);
+      btn.title = t.label;
+      if (t.pressed != null) btn.setAttribute("aria-pressed", String(!!t.pressed));
+      if (t.disabled || b.done) btn.setAttribute("aria-disabled", "true");
+      btn.style.left = ((t.x - t.w / 2) / pic.w * 100) + "%";
+      btn.style.top = ((t.y - t.h / 2) / pic.h * 100) + "%";
+      btn.style.width = (t.w / pic.w * 100) + "%";
+      btn.style.height = (t.h / pic.h * 100) + "%";
+      btn.addEventListener("click", () => { if (!t.disabled && !b.done) boardAct(t.action); });
+      return btn;
+    }));
+    if (keep) { const again = layer.querySelector('[data-key="' + keep + '"]'); if (again) again.focus({ preventScroll: true }); }
+    layoutBoard();
+    if (fresh) {
+      $("boardPanel").scrollTop = 0;
+      if (lastKeyboard) { const f = layer.querySelector("button:not([aria-disabled])"); (f || $("boardClose")).focus({ preventScroll: true }); }
+    }
+  }
+
+  function layoutBoard() {
+    const cv = $("boardCanvas");
+    const w = +cv.dataset.w, h = +cv.dataset.h;
+    if (!w) return;
+    const panel = $("boardPanel");
+    const wide = document.body.classList.contains("wide");
+    const availW = wide ? Math.max(240, panel.clientWidth * 0.56 - 32) : panel.clientWidth - 24;
+    /* on a low, wide screen (a phone on its side) the board gets the whole height; the rest scrolls */
+    const availH = wide ? Math.max(200, window.innerHeight - (window.innerHeight < 560 ? 96 : 210)) : Math.max(220, window.innerHeight * 0.62);
+    const css = fitCanvas(cv, w, h, availW, availH, 5);
+    const f = $("boardFrame");
+    f.style.width = (w * css) + "px";
+    f.style.height = (h * css) + "px";
+  }
+
+  const BOARD_SFX = { kabel: "plug", baum: "flip", weg: "step" };
+
+  function boardAct(action) {
+    const s = st(), id = s.open;
+    if (!id) return;
+    const r = LOGIC.boardAct(s, action);
+    if (!r.changed) { sfx("deny"); return; }
+    if (r.barks.length) remarks = r.barks;
+    else if (action.t === "reset") remarks = [];
+    sfx(r.solved ? "solved" : action.t === "undo" || action.t === "reset" ? "paper" : action.t === "send" ? "blip" : BOARD_SFX[id]);
+    persist();
+    render();
+    if (r.solved) {
+      /* the way on must not hide below the board */
+      $("boardNext").scrollIntoView({ block: "nearest" });
+      if (lastKeyboard) $("boardNext").focus({ preventScroll: true });
+    }
+  }
+
+  function boardHelp() {
+    const r = LOGIC.boardHelp(st());
+    if (r.bark) remarks = [r.bark];
+    sfx("page");
+    persist();
     render();
   }
 
-  function status(text) { $("status").textContent = text; }
-
-  function renderInteraction(name) {
-    const u = ui();
+  function boardNext() {
     const s = st();
-    $("hint").textContent = u.hint;
-
-    if (name === "inspect") {
-      promptText(u.inspectPrompt);
-      STORY.inspect.forEach((o, i) => addChoice(tr(o.label),
-        s.inspected[o.id] ? "✓ " + u.inspectDone : null,
-        () => act({ type: "inspect", id: o.id }), { key: i + 1, primary: !LOGIC.canContinue(s) && i === 0 }));
-      if (LOGIC.canContinue(s)) addChoice(u.cont, null, () => act({ type: "continue" }), { key: "↵", primary: true, cls: "next" });
-      return;
-    }
-
-    if (name === "camera") {
-      promptText(u.cameraPrompt);
-      [["his", u.camHis, u.camShowHis], ["hers", u.camHers, u.camShowHers]].forEach(([cam, restore, view], i) => {
-        const done = s.cams[cam];
-        addChoice(done ? view : restore, null, () => act({ type: "camera", cam: cam }),
-                  { key: i + 1, pressed: done ? s.camView === cam : null, primary: !LOGIC.canContinue(s) && i === 0 });
-      });
-      if (LOGIC.canContinue(s)) addChoice(u.cont, null, () => act({ type: "continue" }), { key: "↵", primary: true, cls: "next" });
-      return;
-    }
-
-    if (name === "playback") {
-      const p = s.play;
-      const M = STORY.moments[p.moment];
-      promptText(u.playPrompt);
-      status(u.momentOf(p.moment + 1, STORY.moments.length) + " · " + tr(p.mode === "room" ? M.room : M.trace));
-      const r1 = row("transport");
-      addChoice(u.rewind, null, () => act({ type: "rewind" }), { into: r1, disabled: p.moment === 0, cls: "small" });
-      addChoice(u.stepBack, null, () => act({ type: "step", dir: -1 }), { into: r1, disabled: p.moment === 0, cls: "small", key: 1 });
-      addChoice(u.stepFwd, null, () => act({ type: "step", dir: 1 }), { into: r1, disabled: p.moment === STORY.moments.length - 1, cls: "small", key: 2,
-                                                                          primary: !p.found });
-      addChoice(p.mode === "room" ? u.showTrace : u.showRoom, null, () => act({ type: "mode" }), { key: 3, pressed: p.mode === "room" });
-      if (p.found) addChoice(u.cont, null, () => act({ type: "continue" }), { key: "↵", primary: true, cls: "next" });
-      return;
-    }
-
-    if (name === "stamps") {
-      const sp = s.stamps;
-      promptText(u.stampPrompt);
-      const subs = u.stampSubs[s.choices.sig] || u.stampSubs.fold;
-      const where = (p) => (p ? u.position(p.x + 1, p.y + 1) : "—");
-      status(sp.done ? "" : (sp.sel ? u.stampHeld(sp.sel === "a" ? "V-TGM" : "R-3MI") + " · " + where(sp.cur) : u.stampNone) +
-             (sp.a ? " · V-TGM: " + where(sp.a) : "") + (sp.b ? " · R-3MI: " + where(sp.b) : ""));
-      $("hint").textContent = u.stampKeys;
-      if (!sp.done) {
-        const r1 = row("pick");
-        addChoice(u.stampA, subs.a, () => act({ type: "select", which: "a" }), { into: r1, key: 1, pressed: sp.sel === "a", cls: "pick-a",
-                                                                                 primary: !sp.sel && !sp.a });
-        addChoice(u.stampB, subs.b, () => act({ type: "select", which: "b" }), { into: r1, key: 2, pressed: sp.sel === "b", cls: "pick-b",
-                                                                                 primary: !sp.sel && !!sp.a && !sp.b });
-        const r2 = row("pad");
-        const mv = (dx, dy) => () => act({ type: "move", dx: dx, dy: dy });
-        addChoice(u.moveLeft, null, mv(-1, 0), { into: r2, aria: u.moveLeftL, disabled: !sp.sel, cls: "arrow" });
-        addChoice(u.moveUp, null, mv(0, -1), { into: r2, aria: u.moveUpL, disabled: !sp.sel, cls: "arrow" });
-        addChoice(u.moveDown, null, mv(0, 1), { into: r2, aria: u.moveDownL, disabled: !sp.sel, cls: "arrow" });
-        addChoice(u.moveRight, null, mv(1, 0), { into: r2, aria: u.moveRightL, disabled: !sp.sel, cls: "arrow" });
-        addChoice(u.place, null, () => act({ type: "place" }), { into: r2, disabled: !sp.sel, primary: !!sp.sel, cls: "place" });
-        const r3 = row("tools");
-        addChoice(u.undo, null, () => act({ type: "undo" }), { into: r3, disabled: !sp.hist.length, cls: "small" });
-        addChoice(u.reset, null, () => act({ type: "reset" }), { into: r3, disabled: !sp.a && !sp.b, cls: "small" });
-        addChoice(u.auto, null, () => act({ type: "auto" }), { into: r3, cls: "small" });
-      } else {
-        addChoice(u.cont, null, () => act({ type: "continue" }), { key: "↵", primary: true, cls: "next" });
-      }
-    }
+    const id = s.open;
+    if (!LOGIC.boardNext(s)) return;
+    remarks = [];
+    boardKey = null;
+    sfx("select");
+    if (s.open === id) remarks = LOGIC.boardGreet(s);
+    persist();
+    render();
+    if (!s.open) $("dialogue").focus({ preventScroll: true });
   }
 
-  function updateChapterTag(sc) {
+  function boardClose() {
+    if (!LOGIC.boardClose(st())) return;
+    remarks = [];
+    boardKey = null;
+    sfx("paper");
+    persist();
+    render();
+    focusPrimary();
+  }
+
+  /* ------------------------------------------------------------------
+   * Panels over the game: menu, record, target data
+   * ------------------------------------------------------------------ */
+  function renderModal() {
     const u = ui();
-    const n = sc.chapter;
-    $("chapterTag").textContent = n >= 1 && n <= 3 ? u.recordN + " " + n + "/3 · " + u.records[n - 1] : u.fileTitle;
+    $("menu").hidden = modal !== "menu";
+    $("protocol").hidden = modal !== "protocol";
+    $("reward").hidden = modal !== "reward";
+    if (modal === "menu") {
+      $("menuTitle").textContent = u.menuTitle;
+      $("menuContinue").textContent = u.menuContinue;
+      $("menuProtocol").textContent = u.protocol;
+      $("menuSound").textContent = u.sound + ": " + (save.sound ? u.on : u.off);
+      $("menuSound").setAttribute("aria-pressed", String(save.sound));
+      $("menuMotion").textContent = u.motion + ": " + (reduced() ? u.motionLess : u.motionFull);
+      $("menuMotion").setAttribute("aria-pressed", String(reduced()));
+      $("menuReplay").textContent = u.replay;
+      $("menuTitleBtn").textContent = u.toTitle;
+      $("menuNote").textContent = (storageOk ? u.saved : u.noStorage) + " " + u.offlineReady;
+    }
+    if (modal === "protocol") {
+      const s = st();
+      $("protocolTitle").textContent = u.protocolTitle;
+      $("protocolClose").textContent = u.close;
+      $("protocolHint").textContent = u.protocolHint;
+      const items = s.rec.map((k) => el("li", null, tr(STORY.record[k])));
+      const r = LOGIC.redCount(s);
+      if (r.m > 0) items.push(el("li", "red", fill(u.redLine)));
+      $("protocolList").replaceChildren.apply($("protocolList"), items);
+    }
+    if (modal === "reward") renderReward();
   }
 
-  /* ------------------------------------------------------------------
-   * The file panel: a compact record of every choice
-   * ------------------------------------------------------------------ */
-  function updateFile() {
-    const u = ui(), s = st();
-    $("fileTitle").textContent = u.fileTitle;
-    $("fileSub").textContent = s.finished ? u.fileSubDone : u.fileSub;
-    const list = $("fileRecords");
-    list.replaceChildren();
-    const item = (label, value, done) => {
-      const li = document.createElement("li");
-      li.className = done ? "done" : "";
-      const b = document.createElement("b");
-      b.textContent = label;
-      const sp = document.createElement("span");
-      sp.textContent = value;
-      li.append(b, sp);
-      list.appendChild(li);
-    };
-    item(u.opening, s.choices.sig ? u.sigNames[s.choices.sig] : u.open, !!s.choices.sig);
-    [1, 2, 3].forEach((n) => {
-      const detail = n === 1 ? (s.choices.first ? u.camNames[s.choices.first] : "")
-                   : n === 2 ? (s.choices.note ? u.noteNames[s.choices.note] : "")
-                   : (s.choices.souvenir ? u.souvenirNames[s.choices.souvenir] : "");
-      item(u.recordN + " " + n + " · " + u.records[n - 1],
-           (s.records[n] ? u.filed : u.open) + (detail ? " · " + detail : ""), s.records[n]);
-    });
-    const counter = s.finished ? 3 : (curView.counter || 0);
-    $("fileCounter").textContent = u.counter + ": " + u.copiesN(counter);
-    const ts = trayState();
-    $("fileTray").textContent = u.tray + ": " + (ts === "done" ? u.trayDone : ts === "dest" ? u.trayDest : ts === "blink" ? u.trayBlink : u.trayIdle);
-
-    const reveal = PROGRESS.canReveal(save);
-    $("fileCoordsBtn").hidden = !reveal || screen === "reward";
-    $("fileCoordsBtn").textContent = u.legacyOpen;
-
-    const hist = save.archive || [];
-    $("fileHistory").hidden = hist.length === 0;
-    $("fileHistoryTitle").textContent = u.history + " (" + hist.length + ")";
-    const ol = $("fileHistoryList");
-    ol.replaceChildren();
-    hist.slice().reverse().forEach((h) => {
-      const li = document.createElement("li");
-      li.textContent = [u.sigNames[h.sig], u.camNames[h.first], u.noteNames[h.note], u.souvenirNames[h.souvenir]]
-        .filter(Boolean).join(" · ");
-      ol.appendChild(li);
-    });
+  function openModal(name) {
+    modal = name;
+    sfx("page");
+    render();
+    const p = $(name === "menu" ? "menuContinue" : name === "protocol" ? "protocolClose" : "reward");
+    if (p) p.focus({ preventScroll: true });
   }
 
-  /* ------------------------------------------------------------------
-   * Reward
-   * ------------------------------------------------------------------ */
-  function el(tag, cls, text) {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
+  function closeModal() {
+    if (!modal) return;
+    const was = modal;
+    modal = was === "protocol" ? "menu" : null;
+    sfx("paper");
+    render();
+    if (modal === "menu") $("menuProtocol").focus({ preventScroll: true });
+    else if (was === "menu") $("menuBtn").focus({ preventScroll: true });
+    else focusPrimary();
+  }
+
+  function openReward(from) {
+    if (!PROGRESS.canReveal(save)) return;
+    rewardFrom = from;
+    if (screen !== "game") enterGame(true);
+    modal = "reward";
+    sfx("card");
+    render();
+    const h = $("rewardTitle");
+    if (h) h.focus({ preventScroll: true });
   }
 
   function renderReward() {
     const u = ui(), s = st();
     const digits = PROGRESS.finalDigits(save, GEO);
-    if (!digits) { screen = "game"; render(); return; }
-    if (rewardFrom === "game" && s.finished) { setRoom("archive"); AUDIO.music("final"); }
-    curView = s.finished ? LOGIC.viewAt(s) : { counter: 0 };
-    curPoses = { r3mi: "proud/cheer", vtgm: "happy/highfive" };
-    curInteract = null;
-    curSpeaker = "anlage";
-    updateFile();
-    persist();
+    const boxR = $("reward");
+    if (!digits) { modal = null; boxR.hidden = true; return; }
+    const coords = GEO.format(digits), links = GEO.links(digits), cfg = GEO.config;
+    boxR.replaceChildren();
 
-    $("dialogueBox").hidden = true;
-    const box2 = $("reward");
-    box2.hidden = false;
-    box2.replaceChildren();
+    const head = el("header", "panel-head");
+    const h = el("h2", null, u.rewardTitle + " · " + cfg.gcCode);
+    h.id = "rewardTitle";
+    h.tabIndex = -1;
+    head.appendChild(h);
+    const x = el("button", "btn tiny", u.close);
+    x.type = "button";
+    x.id = "rewardClose";
+    x.addEventListener("click", closeModal);
+    head.appendChild(x);
+    boxR.appendChild(head);
 
-    const coords = GEO.format(digits);
-    const links = GEO.links(digits);
-    const cfg = GEO.config;
+    const body = el("div", "reward-body");
+    const pic = el("canvas", "reward-page");
+    pic.setAttribute("role", "img");
+    pic.setAttribute("aria-label", u.cardPageAlt);
+    const pb = BOARDS.page(true, true);
+    BOARDS.toCanvas(pic, pb);
+    pic.dataset.w = pb.w; pic.dataset.h = pb.h;
+    body.appendChild(pic);
 
-    const head = el("h2", "reward-title", u.endingTitle + " · " + cfg.gcCode);
-    box2.appendChild(head);
-    if (!s.finished && save.legacy && save.legacy.finalAccess && !save.everFinished) {
-      box2.appendChild(el("p", "reward-note", u.legacyNote));
-    }
-    box2.appendChild(el("p", "coords-label", u.coordsLabel));
+    const col = el("div", "reward-col");
+    col.appendChild(el("p", "reward-lead", s.finished || save.everFinished ? u.rewardLead : u.legacyLead));
+    col.appendChild(el("p", "coords-label", u.coordsLabel));
     const c = el("p", "coords", coords.pretty);
     c.id = "coordsText";
     c.tabIndex = 0;
-    box2.appendChild(c);
+    col.appendChild(c);
 
     const actions = el("div", "reward-actions");
     const copyBtn = el("button", "btn primary", u.copy);
     copyBtn.type = "button";
+    copyBtn.id = "copyBtn";
     copyBtn.addEventListener("click", () => copy(coords.pretty, copyBtn));
     actions.appendChild(copyBtn);
     const live = el("span", "sr-only");
@@ -652,94 +923,49 @@
       a.href = cfg.checkerUrl; a.target = "_blank"; a.rel = "noopener";
       actions.appendChild(a);
     }
-    box2.appendChild(actions);
+    col.appendChild(actions);
 
     const meta = el("dl", "reward-meta");
     const add = (k, v) => { const d = el("div"); d.append(el("dt", null, k), el("dd", null, v)); meta.appendChild(d); };
     add(u.posted, cfg.postedCoords);
     add(u.checksum, String(GEO.checksum(digits)));
     if (cfg.distanceFromPostedMeters > 0) add(u.distance, (cfg.distanceFromPostedMeters / 1000).toFixed(2) + " km");
-    box2.appendChild(meta);
+    col.appendChild(meta);
+    col.appendChild(el("p", "reward-note", u.rewardNote));
     if (cfg.hintRot13) {
       const d = el("details", "reward-hint");
       d.appendChild(el("summary", null, u.hintLabel));
       const p = el("p", null, cfg.hintRot13);
       d.addEventListener("toggle", () => { p.textContent = d.open ? GEO.rot13(cfg.hintRot13) : cfg.hintRot13; });
       d.appendChild(p);
-      box2.appendChild(d);
+      col.appendChild(d);
     }
-
-    /* the completed file: what was decided, and the outgoing mail */
-    if (s.finished) {
-      const file = el("div", "reward-file");
-      const ul = el("ul");
-      [u.sigNames[s.choices.sig], u.camNames[s.choices.first], u.noteNames[s.choices.note],
-       u.souvenirNames[s.choices.souvenir], u.counter + ": " + u.copiesN(3)].forEach((t) => ul.appendChild(el("li", null, t)));
-      file.appendChild(ul);
-      const trayBtn = el("button", "btn tray-btn", "✉ " + u.inspectTray);
-      trayBtn.type = "button";
-      trayBtn.id = "trayBtn";
-      trayBtn.setAttribute("aria-label", u.trayAria);
-      trayBtn.setAttribute("aria-expanded", "false");
-      trayBtn.setAttribute("aria-controls", "trayList");
-      const tl = el("ol", "tray-list");
-      tl.id = "trayList";
-      tl.hidden = true;
-      [["R-3MI", false], ["V-TGM", false], [u.unknown, true]].forEach(([to, odd], i) => {
-        const li = el("li", odd ? "odd" : "", u.receipt(i + 1, to));
-        if (odd) {
-          const b = el("button", "btn small", u.inspectReceipt);
-          b.type = "button";
-          b.id = "receipt3";
-          b.addEventListener("click", openSecret);
-          li.appendChild(b);
-        }
-        tl.appendChild(li);
-      });
-      trayBtn.addEventListener("click", () => {
-        sfx("paper");
-        tl.hidden = !tl.hidden;
-        trayBtn.setAttribute("aria-expanded", String(!tl.hidden));
-      });
-      file.append(trayBtn, tl);
-      box2.appendChild(file);
-    }
+    body.appendChild(col);
+    boxR.appendChild(body);
 
     const nav = el("div", "reward-nav");
-    if (!s.finished && save.started && rewardFrom === "game") {
-      const back = el("button", "btn", u.backToFile);
-      back.type = "button";
-      back.addEventListener("click", () => { screen = "game"; render(); });
-      nav.appendChild(back);
-    }
-    const replay = el("button", "btn", u.replay);
-    replay.type = "button";
-    replay.addEventListener("click", () => {
-      const midRun = save.started && !s.finished && (s.scene !== STORY.entry || s.i > 0);
-      if (midRun && !confirm(u.confirmReplay)) return;
-      PROGRESS.replay(save);
-      resetTransient();
-      screen = "game";
-      persist();
-      render();
-    });
-    nav.appendChild(replay);
-    const toTitle = el("button", "btn", u.backToTitle);
-    toTitle.type = "button";
-    toTitle.addEventListener("click", showTitle);
-    nav.appendChild(toTitle);
-    const wipe = el("button", "btn danger", u.resetAll);
-    wipe.type = "button";
-    wipe.addEventListener("click", resetEverything);
-    nav.appendChild(wipe);
-    box2.appendChild(nav);
+    const back = el("button", "btn", s.finished ? u.lookAround : u.back);
+    back.type = "button";
+    back.id = "rewardBack";
+    back.addEventListener("click", () => { if (rewardFrom === "title") { modal = null; showTitle(); } else closeModal(); });
+    nav.appendChild(back);
+    const again = el("button", "btn", u.replay);
+    again.type = "button";
+    again.id = "rewardReplay";
+    again.addEventListener("click", replay);
+    nav.appendChild(again);
+    boxR.appendChild(nav);
+    boxR.appendChild(el("p", "menu-note", u.disclaimer));
+
+    const avail = Math.min(boxR.clientWidth || 320, 560) - 32;
+    fitCanvas(pic, pb.w, pb.h, avail, 260, 4);
   }
 
   function copy(text, btn) {
     const u = ui();
     const done = (okFlag) => {
       if (okFlag) sfx("paper");
-      const old = btn.textContent;
+      const old = u.copy;
       btn.textContent = okFlag ? u.copied : u.copyFailed;
       const live = $("copyLive");
       if (live) live.textContent = btn.textContent;
@@ -750,7 +976,7 @@
           const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
         }
       }
-      setTimeout(() => { btn.textContent = old; }, 1600);
+      setTimeout(() => { if (btn.isConnected) btn.textContent = old; }, 1600);
     };
     const fallback = () => {
       const ta = document.createElement("textarea");
@@ -764,297 +990,279 @@
       document.body.removeChild(ta);
       done(okFlag);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => done(true), fallback);
-    } else fallback();
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => done(true), fallback);
+    else fallback();
   }
 
   /* ------------------------------------------------------------------
-   * The third receipt
+   * Title screen
    * ------------------------------------------------------------------ */
-  function openSecret() {
-    save.secretSeen = true;
-    persist();
-    screen = "secret";
-    secretShown = REDUCED ? 1 : 0;
-    AUDIO.stopMusic(0.04);
-    sfx("motif");
-    startFx("secret");
-    delete box().dataset.secret;
-    render();
-    clearInterval(secretTimer);
-    secretTimer = setInterval(() => {
-      if (secretShown >= STORY.secret.length) { clearInterval(secretTimer); return; }
-      secretShown++;
-      sfx("relay");
-      renderSecret();
-    }, REDUCED ? 900 : 1300);
+  const titleCanvas = $("titleCanvas");
+  const tctx = titleCanvas.getContext("2d");
+  tctx.imageSmoothingEnabled = false;
+  let titlePhase = "boot", titleClock = 0;
+  const frameCanvases = { r3mi: {}, vtgm: {} };
+
+  function spriteCanvas(who, idx) {
+    const cache = frameCanvases[who];
+    if (cache[idx]) return cache[idx];
+    const S = sprite(who);
+    const cv = document.createElement("canvas");
+    blit(cv, S.w, S.h, S.frames[idx]);
+    return (cache[idx] = cv);
   }
 
-  function renderSecret() {
+  function drawTitleActor(who, x, yFeet, scale, t) {
+    const S = sprite(who);
+    const an = S.anims[who === "r3mi" ? "wave_sw" : "idle_se"];
+    const i = reduced() ? 0 : Math.floor(t * an.fps) % an.frames.length;
+    const cv = spriteCanvas(who, an.frames[i]);
+    tctx.drawImage(cv, Math.round(x - S.ax * scale), Math.round(yFeet - S.ay * scale), S.w * scale, S.h * scale);
+  }
+
+  function renderTitle() {
     const u = ui();
-    $("reward").hidden = true;
-    $("dialogueBox").hidden = false;
-    $("dialogueBox").classList.remove("is-note");
-    curSpeaker = "anlage";
-    curInteract = null;
-    $("speaker").textContent = "▒▒▒▒";
-    $("speaker").style.color = "#9fd8ff";
-    const lines = STORY.secret.slice(0, secretShown).map((l) => l[save.lang]);
-    fullText = lines.join("\n");
-    typing = false;
-    $("dialogueText").textContent = fullText;
-    $("dialogueSub").hidden = true;
-    $("srLive").textContent = lines.length ? lines[lines.length - 1] : "";
-    $("skipBtn").hidden = true;
-    /* Lines arrive on a timer; the buttons are only rebuilt when they
-     * change, so focus and a finger on them are not disturbed. */
-    const all = secretShown >= STORY.secret.length;
-    const want = (all ? "all:" : "some:") + save.lang;
-    if (box().dataset.secret !== want) {
-      clearChoices();
-      box().dataset.secret = want;
-      if (!all) {
-        addChoice(u.showAll, null, () => { secretShown = STORY.secret.length; clearInterval(secretTimer); renderSecret(); }, { cls: "small" });
-      }
-      addChoice(u.backToFile, null, closeSecret, { key: "↵", primary: all, cls: "next" });
-      armChoices("secret");
+    const W = ART.VIEW_W, H = ART.VIEW_H;
+    if (titlePhase === "boot") {
+      if (LOGO.boot(tctx, u.bootLines, titleClock)) { titlePhase = "logo"; titleClock = 0; sfx("boot"); }
+      return;
     }
-    $("hint").textContent = "";
+    /* the floor of a dark hall, a measuring line across it */
+    tctx.fillStyle = KA.PALETTE_HEX[C.VOID]; tctx.fillRect(0, 0, W, H);
+    tctx.fillStyle = KA.PALETTE_HEX[C.S1]; tctx.fillRect(0, 150, W, 30);
+    tctx.fillStyle = KA.PALETTE_HEX[C.S3]; tctx.fillRect(0, 150, W, 1);
+    tctx.fillStyle = KA.PALETTE_HEX[C.AMBER];
+    for (let x = 14; x < W - 14; x += 8) tctx.fillRect(x, 166, 4, 1);
+    tctx.fillStyle = KA.PALETTE_HEX[C.PINK_M]; tctx.fillRect(W / 2 - 1, 163, 3, 2); tctx.fillRect(W / 2 - 2, 162, 2, 2); tctx.fillRect(W / 2 + 1, 162, 2, 2); tctx.fillRect(W / 2, 165, 1, 1);
+    const p = titlePhase === "logo" ? Math.min(1, titleClock / 1.1) : 1;
+    LOGO.draw(tctx, W / 2, 46, clock, p, u);
+    const reveal = titlePhase === "logo" ? Math.max(0, (titleClock - 0.7) / 0.8) : 1;
+    if (reveal > 0) {
+      tctx.save();
+      tctx.globalAlpha = Math.min(1, reveal);
+      drawTitleActor("vtgm", 26, 172, 2, clock);
+      drawTitleActor("r3mi", W - 26, 172, 2, clock);
+      tctx.restore();
+    }
+    if (titlePhase === "logo" && titleClock > 1.5) skipTitleIntro();
   }
 
-  function closeSecret() {
-    clearInterval(secretTimer);
-    screen = "reward";
-    render();
-    const t = $("trayBtn");
-    if (t) t.focus({ preventScroll: true });
+  function skipTitleIntro() {
+    if (titlePhase === "ready") return;
+    titlePhase = "ready";
+    titleClock = 3;
+    $("titleScreen").classList.add("ready");
   }
 
-  /* ------------------------------------------------------------------
-   * Static interface text
-   * ------------------------------------------------------------------ */
   function applyStaticText() {
-    const u = ui();
+    const u = ui(), s = st();
     document.documentElement.lang = save.lang;
     document.title = u.cacheName;
-    $("brandTitle").textContent = u.cacheName;
-    $("uiSubtitle").textContent = u.sector;
-    ["langBtn", "btnTitleLang"].forEach((id) => {
-      $(id).textContent = u.lang;
-      $(id).setAttribute("aria-label", u.langName);
-    });
-    ["soundBtn", "btnTitleSound"].forEach((id) => {
-      $(id).textContent = "♪ " + u.sound + ": " + (save.sound ? u.on : u.off);
-      $(id).setAttribute("aria-pressed", String(save.sound));
-    });
-    $("restartBtn").textContent = u.restart;
-    $("restartBtn").setAttribute("aria-label", u.restartLabel);
-    $("restartBtn").title = u.restartLabel;
-    $("saveNote").textContent = storageOk ? u.saved : u.noStorage;
-    $("offlineNote").textContent = u.offlineReady;
-    $("disclaimer").textContent = u.disclaimer;
-    $("skipBtn").textContent = u.skip;
-    stage.setAttribute("aria-label", u.stageLabel + " · " + (STORY.scenes[st().scene] ? u.chapterN : ""));
-    $("fileCoordsBtn").textContent = u.legacyOpen;
-
-    const h = $("titleHeading");
-    h.replaceChildren(document.createTextNode(u.cacheNameLines[0]), document.createElement("br"),
-                      document.createTextNode(u.cacheNameLines[1]));
-    $("titleKicker").textContent = u.motto;
+    $("titleKicker").textContent = u.kicker;
+    $("titleHeading").replaceChildren(document.createTextNode(u.cacheNameLines[0]), document.createElement("br"), document.createTextNode(u.cacheNameLines[1]));
     $("titleSub").textContent = u.subtitle;
     $("titleNeed").textContent = u.titleNeed;
-    $("titleNote").textContent = u.disclaimer;
-
-    const s = st();
-    const inProgress = save.started && !s.finished && (s.scene !== STORY.entry || s.i > 0 || s.choices.sig);
-    const cont = $("btnContinue");
-    cont.hidden = !(inProgress || s.finished);
-    cont.textContent = s.finished ? u.openFile : u.resume;
-    const startB = $("btnStart");
-    startB.textContent = inProgress || s.finished ? u.replay : u.start;
-    startB.classList.toggle("primary", !(inProgress || s.finished));
-    $("btnLegacy").hidden = !(PROGRESS.canReveal(save) && !s.finished);
-    $("btnLegacy").textContent = u.legacyOpen;
+    const inProgress = save.started && !s.finished;
+    $("btnContinue").hidden = !save.started;
+    $("btnContinue").textContent = s.finished ? u.lookAround : u.resume;
+    $("btnStart").textContent = save.started ? u.replay : u.start;
+    $("btnStart").classList.toggle("primary", !save.started);
+    $("btnCoords").hidden = !PROGRESS.canReveal(save);
+    $("btnCoords").textContent = u.openCoords;
     $("btnResetAll").hidden = !(save.started || save.everFinished || save.legacy);
     $("btnResetAll").textContent = u.resetAll;
-
+    [["btnTitleLang", "langBtn"]].forEach((ids) => ids.forEach((id) => { $(id).textContent = u.lang; $(id).setAttribute("aria-label", u.langName); }));
+    $("btnTitleSound").textContent = u.sound + ": " + (save.sound ? u.on : u.off);
+    $("btnTitleSound").setAttribute("aria-pressed", String(save.sound));
+    $("btnTitleMotion").textContent = u.motion + ": " + (reduced() ? u.motionLess : u.motionFull);
+    $("btnTitleMotion").setAttribute("aria-pressed", String(reduced()));
+    $("titleNote").textContent = (storageOk ? u.saved : u.noStorage) + " " + u.offlineReady;
+    $("disclaimer").textContent = u.disclaimer;
+    $("menuBtn").textContent = u.menu;
+    $("coordsBtn").textContent = "◇ " + u.coordsShort;
+    $("coordsBtn").setAttribute("aria-label", u.openCoords);
     const notice = PROGRESS.pendingNotice(save);
-    const nb = $("titleNotice");
+    $("titleNotice").hidden = !notice;
     if (notice) {
-      nb.hidden = false;
       $("titleNoticeText").textContent = notice === "legacy" ? u.legacyNote : notice === "corrupt" ? u.corruptNotice : u.freshNotice;
       $("btnNoticeOk").textContent = u.ok;
-    } else nb.hidden = true;
-  }
-
-  /* ------------------------------------------------------------------
-   * Wiring
-   * ------------------------------------------------------------------ */
-  function resetTransient() {
-    Object.keys(fx).forEach((k) => delete fx[k]);
-    shownKey = null; lastCueKey = null; hover = null; drag = null; focusObj = null;
-    SCENES.clearParticles();
-  }
-
-  function enterGame() {
-    showingTitle = false;
-    save.started = true;
-    $("titleScreen").hidden = true;
-    $("app").hidden = false;
-    displayRoom = null;
-    persist();
-    render();
+    }
+    void inProgress;
   }
 
   function showTitle() {
-    clearInterval(secretTimer);
     screen = "title";
-    showingTitle = true;
+    modal = null;
     skipTitleIntro();
     $("app").hidden = true;
     $("titleScreen").hidden = false;
     AUDIO.music("title");
     applyStaticText();
-    const b = $("btnContinue").hidden ? $("btnStart") : $("btnContinue");
-    b.focus({ preventScroll: true });
+    layout();
+    ($("btnContinue").hidden ? $("btnStart") : $("btnContinue")).focus({ preventScroll: true });
+  }
+
+  function enterGame(quiet) {
+    screen = "game";
+    save.started = true;
+    $("titleScreen").hidden = true;
+    $("app").hidden = false;
+    ensureStage();
+    remarks = [];
+    boardKey = null;
+    shownKey = null;
+    lastFxKey = st().play ? LOGIC.lineKey(st()) : null;      /* a reload does not replay the effect of the line it lands on */
+    persist();
+    layout();
+    if (!quiet) { render(); layout(); focusPrimary(); }
+  }
+
+  function replay() {
+    const s = st();
+    const midRun = save.started && !s.finished && (s.beat > 0 || (s.play && s.play.i > 0));
+    if (midRun && !confirm(ui().confirmReplay)) return;
+    PROGRESS.replay(save);
+    modal = null;
+    showAll = false;
+    persist();
+    if (screen !== "game") enterGame(); else { lastFxKey = null; shownKey = null; render(); layout(); focusPrimary(); }
   }
 
   function resetEverything() {
     if (!confirm(ui().confirmReset)) return;
     save = PROGRESS.resetAll(save);
-    resetTransient();
     persist();
     showTitle();
   }
 
   function toggleLang() {
+    const byPointer = !lastKeyboard;
     save.lang = save.lang === "de" ? "en" : "de";
     persist();
     sfx("blip");
-    if (showingTitle) applyStaticText(); else render();
+    if (screen === "title") { applyStaticText(); return; }
+    render();
+    layout();
+    /* after a click on the language button, Enter should carry on with the story,
+     * not switch the language back */
+    if (byPointer && !modal && !st().open) focusPrimary();
   }
 
   function toggleSound() {
     save.sound = !save.sound;
     persist();
     AUDIO.setEnabled(save.sound);
-    if (save.sound) {
-      sfx("select");
-      if (showingTitle) AUDIO.music("title");
-      else if (screen !== "secret") AUDIO.music(screen === "reward" ? "final" : STORY.scenes[st().scene].music);
-    }
-    applyStaticText();
+    if (save.sound) { sfx("select"); AUDIO.music(musicFor()); }
+    if (screen === "title") applyStaticText(); else render();
   }
 
+  function toggleMotion() {
+    save.motion = reduced() ? "full" : "less";
+    persist();
+    sfx("blip");
+    if (screen === "title") applyStaticText(); else render();
+  }
+
+  /* ------------------------------------------------------------------
+   * Loop
+   * ------------------------------------------------------------------ */
+  let lastTs = 0, slow = 0, wasBusy = false;
+
+  function loop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
+    lastTs = ts;
+    clock += dt;
+    if (screen === "title") { titleClock += dt; renderTitle(); }
+    else if (stage) {
+      tickTypewriter(dt);
+      slow += dt;
+      if (slow > 0.33) {                       /* things that only blink */
+        slow = 0;
+        if (cur && cur.kind !== "choice" && $("portrait").dataset.who === "log") drawPortrait($("portrait"), "log");
+        pushView();
+      }
+      stage.tick(dt * 1000);
+      stage.draw();
+      const busy = stage.busy();
+      if (busy || wasBusy) placeHot();
+      wasBusy = busy;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  /* ------------------------------------------------------------------
+   * Input
+   * ------------------------------------------------------------------ */
   $("btnStart").addEventListener("click", () => {
     sfx("select");
-    const s = st();
-    const inProgress = save.started && !s.finished && (s.scene !== STORY.entry || s.i > 0 || s.choices.sig);
-    if (inProgress && !confirm(ui().confirmReplay)) return;
-    if (save.started || s.finished) PROGRESS.replay(save);
-    resetTransient();
     PROGRESS.dismissNotice(save);
-    screen = "game";
+    if (save.started) { replay(); return; }
     enterGame();
   });
   $("btnContinue").addEventListener("click", () => {
     sfx("select");
     PROGRESS.dismissNotice(save);
-    screen = st().finished ? "reward" : "game";
-    rewardFrom = "game";
     enterGame();
   });
-  $("btnLegacy").addEventListener("click", () => {
+  $("btnCoords").addEventListener("click", () => {
     sfx("select");
     PROGRESS.dismissNotice(save);
-    screen = "reward";
-    rewardFrom = "title";
-    enterGame();
+    openReward("title");
   });
   $("btnNoticeOk").addEventListener("click", () => {
     PROGRESS.dismissNotice(save);
     persist();
     applyStaticText();
-    $("btnStart").focus();
+    ($("btnContinue").hidden ? $("btnStart") : $("btnContinue")).focus();
   });
   $("btnResetAll").addEventListener("click", resetEverything);
   $("btnTitleLang").addEventListener("click", toggleLang);
   $("langBtn").addEventListener("click", toggleLang);
   $("btnTitleSound").addEventListener("click", toggleSound);
-  $("soundBtn").addEventListener("click", toggleSound);
-  $("restartBtn").addEventListener("click", () => {
-    if (!confirm(ui().confirmReplay)) return;
-    PROGRESS.replay(save);
-    resetTransient();
-    screen = "game";
-    persist();
-    render();
-  });
-  $("fileCoordsBtn").addEventListener("click", () => {
-    rewardFrom = "game";
-    screen = "reward";
-    render();
-  });
-  $("skipBtn").addEventListener("click", () => finishTyping());
-  $("dialogueText").addEventListener("click", () => {
-    if (screen !== "game") return;
-    if (typing) finishTyping();
-    else if (curKind === "line" && performance.now() >= guardUntil) next();
-  });
+  $("btnTitleMotion").addEventListener("click", toggleMotion);
+  $("menuBtn").addEventListener("click", () => openModal("menu"));
+  $("coordsBtn").addEventListener("click", () => openReward("game"));
+  $("menuContinue").addEventListener("click", closeModal);
+  $("menuProtocol").addEventListener("click", () => openModal("protocol"));
+  $("protocolClose").addEventListener("click", closeModal);
+  $("menuSound").addEventListener("click", toggleSound);
+  $("menuMotion").addEventListener("click", toggleMotion);
+  $("menuReplay").addEventListener("click", replay);
+  $("menuTitleBtn").addEventListener("click", showTitle);
+  $("boardClose").addEventListener("click", boardClose);
+  $("boardUndo").addEventListener("click", () => boardAct({ t: "undo" }));
+  $("boardReset").addEventListener("click", () => boardAct({ t: "reset" }));
+  $("boardHelp").addEventListener("click", boardHelp);
+  $("boardNext").addEventListener("click", boardNext);
   $("titleScreen").addEventListener("pointerdown", skipTitleIntro);
 
-  /* ---------------- pointer on the stage ---------------- */
-  function stagePoint(e) {
-    const r = stage.getBoundingClientRect();
-    return { x: (e.clientX - r.left) * (SCENES.W / r.width), y: (e.clientY - r.top) * (SCENES.H / r.height) };
-  }
+  /* the text itself can be tapped to go on */
+  ["lineText", "lineSub"].forEach((id) => $(id).addEventListener("click", () => {
+    if (screen !== "game" || !cur || cur.kind !== "line") return;
+    if (typing) finishTyping();
+    else if (performance.now() >= guardUntil) next();
+  }));
 
-  stage.addEventListener("pointermove", (e) => {
-    lastKeyboard = false;
+  /* ---------------- pointer on the stage ---------------- */
+  const frameEl = $("stageFrame");
+  frameEl.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || !stage || !cur || cur.kind !== "room") return;
     const p = stagePoint(e);
-    if (drag) { drag.x = p.x; drag.y = p.y; return; }
-    hover = SCENES.hitTest(buildVM(), p.x, p.y);
-    stage.style.cursor = hover ? "pointer" : "default";
+    const id = stage.pick(p.x, p.y, 5);
+    if (id !== hoverId) { hoverId = id; pushView(); placeHot(); }
+    frameEl.style.cursor = id ? "pointer" : "default";
   });
-  stage.addEventListener("pointerleave", () => { hover = null; });
-  stage.addEventListener("pointercancel", () => { if (drag) { drag = null; render(); } });
-  stage.addEventListener("pointerdown", (e) => {
-    lastKeyboard = false;
-    if (screen !== "game") return;
-    const p = stagePoint(e);
-    const hit = SCENES.hitTest(buildVM(), p.x, p.y);
-    if (curInteract === "stamps" && (hit === "pada" || hit === "padb")) {
-      const which = hit === "pada" ? "a" : "b";
-      LOGIC.act(st(), { type: "select", which: which });
-      drag = { x: p.x, y: p.y, which: which, moved: false, sx: p.x, sy: p.y };
-      try { stage.setPointerCapture(e.pointerId); } catch (_) {}
-      sfx("blip");
-      render();
-      e.preventDefault();
-    }
-  });
-  stage.addEventListener("pointerup", (e) => {
-    if (screen !== "game") return;
-    const p = stagePoint(e);
-    if (drag) {
-      const d = drag;
-      drag = null;
-      const moved = Math.abs(p.x - d.sx) + Math.abs(p.y - d.sy) > 6;
-      if (moved && SCENES.hitTest(buildVM(), p.x, p.y) === "field") {
-        act({ type: "place", which: d.which, at: SCENES.gridPoint(p.x, p.y) });
-      } else render();
+  frameEl.addEventListener("pointerleave", () => { if (hoverId) { hoverId = null; pushView(); placeHot(); } });
+  frameEl.addEventListener("click", (e) => {
+    if (screen !== "game" || !stage || !cur) return;
+    if (cur.kind === "room") {
+      const p = stagePoint(e);
+      const reach = Math.max(6, 22 / stageCss);           /* about a fingertip */
+      const id = stage.pick(p.x, p.y, reach);
+      if (id) tapThing(id);
       return;
     }
-    const hit = SCENES.hitTest(buildVM(), p.x, p.y);
-    if (curInteract === "inspect" && hit && hit !== "field") { act({ type: "inspect", id: hit }); return; }
-    if (curInteract === "stamps" && hit === "field") {
-      const s = st().stamps;
-      if (s.sel || (!s.a || !s.b)) act({ type: "place", at: SCENES.gridPoint(p.x, p.y) });
-      return;
-    }
-    /* anywhere else on the stage during a line: same as tapping the text */
-    if (curKind === "line" && !curInteract) {
+    if (cur.kind === "line") {
       if (typing) finishTyping();
       else if (performance.now() >= guardUntil) next();
     }
@@ -1064,19 +1272,18 @@
   document.addEventListener("pointerdown", () => { lastKeyboard = false; }, true);
   document.addEventListener("keydown", (e) => {
     lastKeyboard = true;
-    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    const a = document.activeElement;
+    const tag = (a && a.tagName) || "";
     const onControl = tag === "BUTTON" || tag === "A" || tag === "SUMMARY" || tag === "INPUT" || tag === "TEXTAREA";
-    const inGame = box().contains(document.activeElement);
+    const inGame = box().contains(a);
+    const enter = e.key === "Enter" || e.key === " ";
     if (e.key === "Tab") gameKey = false;
-    else if (/^[1-9]$/.test(e.key) || /^Arrow/.test(e.key) || e.key === "u" || e.key === "U" ||
-             ((e.key === "Enter" || e.key === " ") && (!onControl || inGame))) gameKey = true;
-    else if (e.key === "Enter" || e.key === " ") gameKey = false;
-    if (e.key === "Enter" || e.key === " ") {
-      if (e.repeat) { e.preventDefault(); return; }
-    }
+    else if (/^[1-9]$/.test(e.key) || (enter && (!onControl || inGame))) gameKey = true;
+    else if (enter) gameKey = false;
+    if (enter && e.repeat) { e.preventDefault(); return; }
 
-    if (showingTitle) {
-      if ((e.key === "Enter" || e.key === " ") && !onControl) {
+    if (screen === "title") {
+      if (enter && !onControl) {
         e.preventDefault();
         if (titlePhase !== "ready") skipTitleIntro();
         else ($("btnContinue").hidden ? $("btnStart") : $("btnContinue")).click();
@@ -1084,62 +1291,55 @@
       return;
     }
 
-    if (screen === "secret" && e.key === "Escape") { closeSecret(); return; }
-
-    /* Enter on a focused top-bar control is that control's business. */
-    if (typing && (e.key === "Enter" || e.key === " ") && (!onControl || inGame)) {
+    if (e.key === "Escape") {
       e.preventDefault();
-      finishTyping();
+      if (modal) closeModal();
+      else if (st().open) boardClose();
+      else openModal("menu");
+      return;
+    }
+    if (modal) return;
+
+    if (st().open) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "u") { boardAct({ t: "undo" }); return; }
+      if (k === "h") { if (!$("boardHelp").disabled) boardHelp(); return; }
+      if (enter && !onControl && !$("boardNext").hidden) { e.preventDefault(); boardNext(); }
       return;
     }
 
-    if (curInteract === "stamps" && screen === "game") {
-      const s = st().stamps;
-      const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      if (moves[e.key] && s && s.sel && !s.done) {
-        e.preventDefault();
-        act({ type: "move", dx: moves[e.key][0], dy: moves[e.key][1] });
-        focusPrimary();
-        return;
-      }
-      if ((e.key === "u" || e.key === "U") && tag !== "INPUT" && tag !== "TEXTAREA" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        act({ type: "undo" });
-        focusPrimary();
-        return;
-      }
-      if ((e.key === "Enter" || e.key === " ") && !onControl && s && s.sel) {
-        e.preventDefault();
-        act({ type: "place" });
-        return;
-      }
-    }
+    if (typing && enter && (!onControl || inGame)) { e.preventDefault(); finishTyping(); return; }
 
     if (/^[1-9]$/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
       const b = box().querySelector('button[data-key="' + e.key + '"]:not([disabled])');
       if (b) { e.preventDefault(); b.click(); focusPrimary(); }
       return;
     }
-    if ((e.key === "Enter" || e.key === " ") && !onControl) {
+    if (enter && !onControl) {
       const b = box().querySelector("button[data-primary]:not([disabled])");
       if (b) { e.preventDefault(); b.click(); }
     }
   });
 
+  window.addEventListener("resize", layout);
+  window.addEventListener("orientationchange", layout);
+
   /* ------------------------------------------------------------------ */
   AUDIO.setEnabled(save.sound);
   applyStaticText();
-  const s0 = st();
-  if (REDUCED) skipTitleIntro();
+  layout();
+  if (reduced()) skipTitleIntro();
   else if (save.started || save.legacy) { titlePhase = "logo"; titleClock = 0; }
   renderTitle();
   requestAnimationFrame(loop);
   AUDIO.music("title");
+  /* the room takes a moment to build: do it while the title is up */
+  setTimeout(() => { try { ensureStage(); } catch (_) { /* built again, and reported, when the game starts */ } }, 120);
 
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) AUDIO.stopMusic(0.3);
-    else if (save.sound && screen !== "secret") {
-      AUDIO.music(showingTitle ? "title" : screen === "reward" ? "final" : STORY.scenes[s0.scene] ? STORY.scenes[st().scene].music : "archive");
-    }
+    else if (save.sound) AUDIO.music(musicFor());
   });
 
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {

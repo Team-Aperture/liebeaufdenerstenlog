@@ -12,18 +12,19 @@
  * To replace the mark, swap the rows below for another render of the
  * same size. Nothing else in the game hard-codes a pixel of it:
  *
- *   SIMPLE  47 x 47  the emblem the players build (index 0-27, '.' clear)
- *   LIT     47 x 47  the same frame at full glow, for the moment it lands
- *   BADGE   15 x 15  the hand-authored small badge (forms, copies)
+ *   SIMPLE  47 x 47  the emblem at rest (index 0-27, '.' clear)
+ *   LIT     47 x 47  the same frame at full glow: in this game, the photo
+ *                    the LOG takes when the two hands meet (MESSFOTO 7C-0001)
+ *   BADGE   15 x 15  the hand-authored small badge
  *
  * Row characters are base-28 palette indices: 0-9 then a-r.
  *
- * The two stamps the players press are DERIVED from SIMPLE, never drawn
- * separately: stamp A is every column up to and including the seam
- * (the small red-eyed unit), stamp B every column from the seam on (the
- * tall green-eyed unit), and the high-five spark between their hands
- * belongs to neither: it only appears when both stamps meet exactly.
- * A + B + spark reproduce SIMPLE pixel for pixel (tests/run.js checks).
+ * The mark can also be had in parts, all DERIVED from SIMPLE and never
+ * drawn separately: layer "a" is every column up to and including the
+ * seam (the small red-eyed unit), layer "b" every column from the seam on
+ * (the tall green-eyed unit), and the spark between their hands belongs
+ * to neither. a + b + spark reproduce SIMPLE pixel for pixel
+ * (tests/run.js checks).
  * ===================================================================== */
 "use strict";
 

@@ -1,29 +1,34 @@
 # Liebe auf den ersten Log 💗🧭
 ### Love On The First Log
 
-### DIE KALIBRIERUNGSANLAGE — Sektor 7C · Archiv
+### DIE KALIBRIERUNGSANLAGE — Sektor 7C · Logzentrale
 *TESTEN. MESSEN. VERLIEBEN.*
 
 **Ein zweisprachiges Pixel-Art-Rätsel, das die Final-Koordinaten eines Mystery-Caches verrät.**
 **A bilingual pixel-art puzzle that hands the solver a mystery cache's final coordinates.**
 
-Two units filed one maintenance log. The form has room for exactly one
-signature. Sector 7C would like that sorted out, and it has put you, the
-archive, on the case.
+Once a year the LOG of Sector 7C reconciles the logbooks. This year it finds
+one deviation: the first entry R-3MI and V-TGM ever made together. Each of
+their logs names *the other one* as first to find the cache. The LOG has a
+procedure for two units claiming the same find. It has none for two units
+giving it away.
 
-You go through three recordings from the units' past: a photo to examine and
-security cameras to restore, a playback to scrub through, and a form that
-needs stamping. Each record you file moves the case forward. File all three
-and the final coordinates are yours. It takes 20 to 30 minutes and has no
-fail state: every decision changes what happens and what gets said, and
-every route ends with the full reward.
+So the two are kept three metres apart as witnesses, and you, the test
+subject, are promoted to examiner (temporarily, unpaid). The manual knows
+three causes, all of them "swapped": the lines, the units, or the place. Each
+one you rule out lets the two stand a metre closer. When nothing technical is
+left, the LOG has to write down what remains.
 
-**R-3MI** (tall, green eye) always speaks German. **V-TGM** (shorter, red eye)
-always speaks English. The facility speaks deadpan administrative prose in
-whichever language you pick.
+It takes 20 to 30 minutes, nothing is timed and nothing can be lost. Three
+boards, each with a practice round, a one-sentence goal, numbered steps, a
+status line that says what is wrong right now, and three stages of help.
+
+**R-3MI** (tall, green eye) always speaks German. **V-TGM** (a sphere, red
+eye) always speaks English. Whichever of the two you cannot read gets a
+subtitle. The LOG speaks in CAPITALS, in the language you picked.
 
 No frameworks, no build step, no dependencies, no external assets, and no
-image or audio files: the art is drawn pixel by pixel in code and the music is
+image or audio files: the room is modelled and lit in code, the music is
 synthesised at runtime. Open `index.html` and it runs, even from `file://` on
 a phone with no signal.
 
@@ -37,32 +42,33 @@ python3 -m http.server 8000
 
 Then open <http://localhost:8000>. Or just double-click `index.html`.
 
-**Controls.** Everything on the canvas has a button underneath it, so mouse,
-touch and keyboard all reach everything.
+**Controls.** Mouse, touch and keyboard all reach everything.
 
-* <kbd>Enter</kbd> / <kbd>Space</kbd>: the highlighted action. While a line is
-  still typing, the first press only finishes the line. It never also picks
-  what comes next.
-* <kbd>1</kbd>–<kbd>9</kbd>: the numbered buttons.
-* In the stamping scene, <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move
-  the stamp in your hand, <kbd>Enter</kbd> stamps and <kbd>U</kbd> undoes. On a
-  touch screen you can also drag a stamp from its pad onto the form, or tap
-  the form.
-* <kbd>Esc</kbd> closes an open overlay.
-
-Language, sound and "start this file over" live in the top bar. The file
-panel beside the stage (below it on a phone) keeps a short record of every
-decision so far.
+* <kbd>Enter</kbd> / <kbd>Space</kbd>: carry on. While a line is still typing,
+  the first press only finishes the line. It never also picks what comes next.
+  Tapping the text or the picture does the same.
+* <kbd>1</kbd>–<kbd>9</kbd>: the numbered answers.
+* In the room, tap or click anything to look at it. The yellow diamond marks
+  what moves the story on; a small dot marks what has not been looked at yet.
+  Nothing else is required, and most of it is a joke. <kbd>Tab</kbd> walks
+  through the things in the room, the way on first. **Show everything in the
+  room** lists them all by name.
+* On a board: tap what you want to move. <kbd>U</kbd> takes back,
+  <kbd>H</kbd> asks for help, <kbd>Esc</kbd> closes the board (it keeps its
+  state and the goal line points back at it).
+* <kbd>Esc</kbd> anywhere else: the menu, with the LOG's record of everything
+  you did, sound, motion, and "play from the start".
 
 **Sound is off until you turn it on.** Browsers need a gesture before audio
 can start, and nobody wants a geocaching page playing music at them unasked.
-Nothing in the game depends on sound or on colour: every cue is also shown
-as text.
+Nothing depends on sound or on colour alone: every cue is also text or shape.
 
-**Accessibility.** Controls are at least 44 px. Focus is always visible. Lines
-are announced once to screen readers through a live region, and the canvas
-has a text label. `prefers-reduced-motion` turns off the typewriter, the
-transitions and the particles.
+**Accessibility.** Everything that can be pressed is a real button with a
+name, also the things in the picture and the pieces on the boards. Focus is
+always visible. Lines are announced once through a live region, in the
+language of the interface. The **Motion** switch (and the device's own
+`prefers-reduced-motion`) turns off the typewriter, the walking and the
+flashes.
 
 ---
 
@@ -74,12 +80,12 @@ publish it as your puzzle cache's solution page.
 ### 1. Set your coordinates
 
 Open **`tools/setup.html`** in a browser. Paste your final coordinates in
-whatever format you have them, for example:
+whatever format you have them, for example (made-up values):
 
 ```
-N 50° 07.462 E 008° 41.235      N50 07.462 E008 41.235
-5007.462N 00841.235E            N 50 07 27.7 E 008 41 14.1
-N50.12437 E8.68725              N 47° 22,150 E 008° 32,400
+N 48° 01.002 E 009° 00.045      N48 01.002 E009 00.045
+4801.002N 00900.045E            N 48 01 00.1 E 009 00 02.7
+N48.01670 E9.00075              N 48° 01,002 E 009° 00,045
 ```
 
 Then fill in the listing details, press **Generate**, and paste the resulting
@@ -87,17 +93,16 @@ Then fill in the listing details, press **Generate**, and paste the resulting
 
 The tool decodes every value back and shows you what the game will display,
 so you can check it gives your real coordinates before you publish. It runs
-entirely in your browser and uploads nothing. Leading zeros (`N 48° 01.002`,
-`E 009° 00.045`) survive the round trip, and `tests/e2e.js` checks that in a
-real browser with made-up values.
+entirely in your browser and uploads nothing. Leading zeros survive the round
+trip, and `tests/e2e.js` checks that in a real browser with made-up values.
 
 The repository ships with a **demo** configuration, not a real cache. Replace
 it before you publish.
 
 ### 2. Bump the cache version
 
-In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v9"` to `-v10`,
-`-v11`, and so on. The service worker serves the game offline, so without a
+In **`sw.js`**, bump `const CACHE = "liebe-auf-den-ersten-log-v10"` to `-v11`,
+`-v12`, and so on. The service worker serves the game offline, so without a
 bump a returning player would keep the old coordinates.
 
 ### 3. Publish
@@ -107,6 +112,17 @@ The included workflow in `.github/workflows/pages.yml` deploys the repository
 as a static site. Every path is relative, so it also works under a sub-path
 such as `https://you.github.io/your-repo/`. Then link that URL from your
 listing. `LISTING.md` has ready-to-paste listing text in German and English.
+
+### Two things about the fiction
+
+* **The site plan in the game is made up.** Gate, bus stop, meadow, pond,
+  cooling tower, stream, survey point: none of it describes your cache's
+  surroundings, and the target-data screen says so. If you would rather have
+  places that fit (or that deliberately do not), rename them in
+  `STORY.boards.weg.places` in `js/story.js`. The layout of the paths has to
+  stay, the names do not.
+* **Nobody says where the cache was hidden.** R-3MI starts to, and stops:
+  it would not be a hiding place any more.
 
 ### How the reveal works
 
@@ -121,22 +137,22 @@ shards with the internal names `petra`, `nando` and `mysti`. Those are only
 key names now. **`js/progress.js` is the single adapter** that maps the story
 onto them:
 
-| Filed record | Shard key | Digits |
-|--------------|-----------|--------|
-| Record 1 | `petra` | A B C D |
-| Record 2 | `nando` | E F G |
-| Record 3 | `mysti` | H I J |
+| Measurement | Shard key | Digits |
+|-------------|-----------|--------|
+| 1 · lines | `petra` | A B C D |
+| 2 · units | `nando` | E F G |
+| 3 · place | `mysti` | H I J |
 
 The decoder is only asked for the digits once the story is finished, or for a
-player who had already earned the final in the previous version of the game
+player who had already earned the final in an earlier version of the game
 (see *Saves* below). The coordinates then stay available for good: after the
 ending, after a reload, and during a replay.
 
-The reward shows the coordinates as selectable text, a copy button (with a
-fallback that selects the text if the clipboard is blocked), links to
-OpenStreetMap, Google Maps and your device's own map app, the cross-sum of all
-ten digits as a self-check, and, if you set them, your checker link and a
-ROT13 hint.
+The target-data screen shows the coordinates as selectable text, a copy
+button (with a fallback that selects the text if the clipboard is blocked),
+links to OpenStreetMap, Google Maps and your device's own map app, the
+cross-sum of all ten digits as a self-check, and, if you set them, your
+checker link and a ROT13 hint.
 
 ### About the masking — read this before you rely on it
 
@@ -160,101 +176,135 @@ own build.
 
 ---
 
+## The three boards
+
+Each measurement has its own board. None of the three appears anywhere else
+in the series, and none of them asks for knowledge: everything needed is on
+the board.
+
+| Board | What you do | Why it has exactly one answer |
+|-------|-------------|-------------------------------|
+| **Kabelsalat** (the patch panel) | Swap plugs until no cable crosses another. | Of the 40,320 ways to seat the eight loose plugs, one has no crossing. Nobody says what shape it makes before it is there. |
+| **Wer ist wer** (the chart) | Swap the JA and NEIN signs of yes/no questions until R-3MI, V-TGM, the plant and you each arrive at yourselves. | 32 ways to hang five pairs of signs, one right. Wrong ones are allowed, and funnier. |
+| **Der gemeinsame Weg** (the site plan) | Walk every path exactly once, starting at the gate. | There are 132 complete rounds, and all of them end at the same place: only two places have an odd number of paths. |
+
+What the series has already used, and this game therefore does not: liars
+and truth-tellers, sliding blocks, mirrors, pipes, weighings, jigsaws,
+nonograms, crosswords, water jugs, river crossings, peg solitaire, skyscraper
+pins, mazes of any kind, card-turning logic, shadow shapes, word folding,
+drawing a circle, fishing, and the quiz, photo, playback and stamp
+interactions of this game's own earlier versions.
+
+Boards keep their **moves**, not their result. A saved board is played again
+from its moves with the same rules, so a position that cannot exist does not
+load, and a board edited to look solved is simply the board again.
+
+---
+
 ## Saves
 
 Progress is saved in `localStorage` on the player's own device, after every
-step, so a reload carries on from the same line, mid-interaction included.
+step, so a reload carries on from the same line, in the middle of a board
+included.
 
 | Key | What it is |
 |-----|------------|
-| `liebe-auf-den-ersten-log/v4` | The current save: language, sound, story position, every choice, whether the final has been earned, finished runs |
-| `liebe-auf-den-ersten-log/v3` | The save of the previous (dating-sim) version. **Read once, never changed or deleted.** |
-| `liebe-auf-den-ersten-log/findings` | The previous version's collectibles. **Not used, never changed or deleted.** |
-| `liebe-auf-den-ersten-log/v4-corrupt` | Only appears if a v4 save ever fails to parse: a copy of it, taken before a fresh file starts |
+| `liebe-auf-den-ersten-log/v5` | The current save: language, sound, motion, story position, the moves on the boards, what has been looked at, whether the final has been earned |
+| `liebe-auf-den-ersten-log/v4` | The save of the previous version (the archive story). **Read once, never changed or deleted.** |
+| `liebe-auf-den-ersten-log/v3` | The save of the version before that (the dating sim). **Read once, never changed or deleted.** |
+| `liebe-auf-den-ersten-log/findings` | The dating sim's collectibles. **Not used, never changed or deleted.** |
+| `liebe-auf-den-ersten-log/v5-corrupt` | Only appears if a v5 save ever fails to parse: a copy of it, taken before a fresh one starts |
 
-Coming from the previous version:
+Coming from an earlier version:
 
 * Language and sound settings carry over.
-* A player who had passed all three assessments there keeps access to the
-  final. The title screen offers the coordinates straight away, and the new
-  story is there to play on top.
+* A player who had earned the final there keeps access to it. The title
+  screen offers the target data straight away, and the new story is there to
+  play on top.
 * A player who was part-way through sees a one-time notice that the story has
-  changed and starts the new one fresh.
+  been rewritten and starts the new one fresh.
 
-**Start this file over** (top bar, title screen, reward) replays the story and
-keeps the earned final. **Erase everything** on the title screen and the
-reward wipes the current save back to a new game but keeps the language and
-sound settings. It still never touches the old keys above. Both ask first.
+**Play from the start** (title screen, menu, target data) replays the story
+and keeps the earned final. **Erase everything** on the title screen wipes
+the current save back to a new game but keeps language, sound and motion. It
+still never touches the old keys above. Both ask first.
 
 ---
 
 ## Customising
 
 Everything a player reads lives in **`js/story.js`** as `{ de, en }` pairs:
-the cast, the interface strings, every line, every choice and every reaction.
-Translating the game or rewriting its jokes means editing that file and
-nothing else. `node tests/run.js` will tell you if a translation is missing,
-if a German line slipped into English, or if a string the canvas draws uses a
-letter the pixel font does not have.
+the cast, the interface strings, every line, every choice, what there is to
+say about each thing in the room at each stage, and all the text of the
+boards. Translating the game or rewriting its jokes means editing that file
+and nothing else. `node tests/run.js` will tell you if a translation is
+missing, a line is too long, the LOG has started saying "I", or a number
+quoted in the script no longer matches a board.
 
-Scenes have stable IDs (`o.print`, `m1.photo`, `m2.annotate`, `m3.form`, `end`
-and so on). A scene is a list of lines, plus at most one choice or
-interaction. Lines and branches can carry conditions on earlier choices
-(`if: { sig: "fold" }`). Short reactions to things the player does inside
-an interaction, such as inspecting an object, live in `asides`.
+The rules the script follows (and the tests check): every line at most 190
+characters; a scene is at least three lines; jokes are said out loud, nobody
+has to guess what was meant; the LOG is not a villain, it is thorough.
 
 | File | What is in it |
 |------|---------------|
 | `js/coords.js` | Cache config, the digit mask, coordinate formatting. **Owner file; generated by `tools/setup.html`.** |
-| `js/story.js` | **All text** and the scene graph. Pure data. |
-| `js/logic.js` | The story runner: moves through scenes, applies choices and interactions. Pure, no DOM. |
-| `js/progress.js` | The save file, migration from old saves, and the record → shard adapter. Pure, no DOM. |
-| `js/scenes.js` | Drawing: the archive, the three recordings, the form, transitions, particles |
-| `js/game.js` | The page: typewriter, buttons, pointer and keyboard input, file panel, reward, title |
-| `js/emblem.js` | The Team_Aperture emblem as palette data, and the two stamp halves derived from it |
-| `js/art.js` | Palettes, the 3×5 bitmap font, drawing primitives |
-| `js/hosts.js` | R-3MI and V-TGM: procedural bodies, expressions, arm poses |
-| `js/logo.js` | The Kalibrierungsanlage badge and the cold-start sequence |
+| `js/story.js` | **All text**, the main path, and what each thing in the room says. Pure data. |
+| `js/puzzles.js` | The three boards as rules: moves, what counts as solved, replay. Pure, no DOM. |
+| `js/logic.js` | The story runner: lines, choices, the room, the boards. Pure, no DOM. |
+| `js/progress.js` | The save file, migration from old saves, and the measurement → shard adapter. Pure, no DOM. |
+| `js/iso.js` | The drawing pipeline of *Die Kalibrierungsanlage III*, ported to plain JavaScript: palette, dithering, materials, the 2:1 projection, baked light |
+| `js/actors.js` | R-3MI and V-TGM as that game models them, with the poses and faces this story needs |
+| `js/room.js` | The log room: geometry, materials, light for each stage, what can be touched |
+| `js/stage.js` | Draws the room every frame, with the two units behind and in front of things |
+| `js/boards.js` | Draws the three boards, their small twins on the walls, the logbook page and the photo |
+| `js/game.js` | The page: typewriter, buttons, pointer and keyboard, board panel, menu, target data, title |
+| `js/emblem.js` | The Team_Aperture emblem as palette data |
+| `js/art.js`, `js/logo.js` | The Kalibrierungsanlage badge on the title screen and its drawing kit |
 | `js/audio.js` | The soundtrack and every sound effect, synthesised |
 | `tools/setup.html` | Cache-owner console: coordinates in, config block out |
 
 **The cache's own name is translated too.** `cacheName` and `cacheNameLines`
-feed the badge's neon banner, the title heading, the top bar and the browser
-tab. The rest of the badge comes from `facility`, `motto`, `facilityTag` and
-`sectorTab`. Canvas text uses the 3×5 bitmap font: A–Z, digits, common
-punctuation and Ä/Ö/Ü (ß is drawn as SS).
+feed the badge's neon banner, the title heading and the browser tab. The rest
+of the badge comes from `facility`, `motto`, `facilityTag` and `sectorTab`.
+
+**The look** is that of *Die Kalibrierungsanlage III*: the same 28 colours
+(plus four pinks that belong to Sector 7C), the same ordered dithering, the
+same way of lighting a room once and keeping the result. The art code is a
+port of that project's own, by the same team; the two robot models are
+pixel-identical to it before this story's extra poses.
 
 **The emblem** is the team's own pixel mark, taken from the sister project
-*Die Kalibrierungsanlage III* (`src/art/brand/emblem.ts`, still frame). The
-two stamps the players press are cut from that one grid at the seam where
-the two hands meet. They are not drawn separately, and the test suite checks
-that the two halves plus the spark rebuild the original pixel for pixel. To
-swap the mark, replace the rows in `js/emblem.js` with another render of the
-same size.
+*Die Kalibrierungsanlage III* (`src/art/brand/emblem.ts`). In this story it is
+the photo the LOG takes at the end. To swap the mark, replace the rows in
+`js/emblem.js` with another render of the same size.
 
 ---
 
 ## Tests
 
 ```bash
-node tests/run.js      # story graph, every route, saves, adapter, codec — no browser needed
+node tests/run.js      # text, story, boards, saves, adapter, codec — no browser needed
 node tests/e2e.js      # the real page in headless Chromium (needs Playwright)
 ```
 
-`tests/run.js` walks **every combination** of decisions and interaction
-strategies (7,776 routes) and checks that each one reaches the ending, files
-all three records, unlocks the final and never gets stuck. It reloads the save
-at every single step of a route and checks that play carries on identically.
-It also covers the old-save migration, corrupt saves, replay versus erase,
-the adapter, the codec with leading-zero digits, the owner tool's parser and
-the emblem split.
+`tests/run.js` checks the text rules, plays all 18 combinations of decisions
+with and without looking at everything, and reloads the save after every
+single step. It counts each board through with rules written a second time in
+the test (all 40,320 plug layouts, all 32 charts, all 132 walks), checks that
+help never points into a dead end, and checks every number the script quotes
+from a board. It also covers the migration of both old save formats, broken
+and edited saves, replay versus erase, the adapter, the codec with
+leading-zero digits and the owner tool's parser, and it builds the room, the
+boards and the pictures without a browser.
 
 `tests/e2e.js` plays two contrasting routes in a real browser, one
-keyboard-only on a desktop and one touch-only on a phone. It also switches
-language mid-interaction, reloads mid-interaction, and checks the reward, the
-copy button and the outgoing tray. It covers landscape phones, old and corrupt
-saves, blocked storage, offline use under a sub-path, `file://` and the setup
-round trip. It never prints the coordinates.
+keyboard-only on a desktop and one touch-only on a phone, looking at
+everything. It reloads and switches language in the middle of lines, choices
+and boards, measures the layout on six screen sizes (whole device pixels per
+game pixel, nothing off screen, the way on always in reach), and covers names
+and focus, old and broken saves, blocked storage, offline use under a
+sub-path, `file://` and the setup round trip. It never prints the
+coordinates.
 
 ---
 
@@ -262,9 +312,10 @@ round trip. It never prints the coordinates.
 
 Part of the Team_Aperture Kalibrierungsanlage series. R-3MI and V-TGM, their
 colours and their two-language double act come from
-[anlage-ii](https://github.com/Team-Aperture/anlage-ii). The emblem comes from
+[anlage-ii](https://github.com/Team-Aperture/anlage-ii). The look, the art
+pipeline, the robot models and the emblem come from
 [kalibrierungsanlage-iii](https://github.com/Team-Aperture/kalibrierungsanlage-iii).
-The badge follows the house style of
+The title badge follows the house style of
 [rundheitsprotokoll](https://github.com/Team-Aperture/rundheitsprotokoll).
 
 ## Disclaimer
